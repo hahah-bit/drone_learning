@@ -64,7 +64,7 @@ export function LoginPage() {
         </div>
 
         <p className="small muted" style={{ marginTop: 8, marginBottom: 18 }}>
-          仅限授权管理员访问。会话通过 HttpOnly Cookie 维护。
+          两位管理员共用这个后台，登录后可以写教程、管看板和资源。
         </p>
 
         {errorMsg && (

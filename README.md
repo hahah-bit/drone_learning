@@ -16,7 +16,8 @@ GitHub 项目元数据并外跳来源。规格见 `docs/SPEC.md`（脱敏版）�
 make setup          # 建 .venv、装前后端依赖、生成 .env（需填写管理员初始密码与 SESSION_SECRET）
 # 编辑 .env：BOOTSTRAP_ADMIN_1_PASSWORD / BOOTSTRAP_ADMIN_2_PASSWORD（首次建号用，勿提交）
 make migrate        # Alembic 迁移
-make seed-dev       # 幂等初始化两名管理员、默认课程/章节、共享看板、采集配置
+make seed-dev       # 幂等初始化两名管理员、默认课程/章节、共享看板、采集配置与演示内容
+make seed-demo      # 单独幂等写入演示教程内容（5 篇流程 + 1 篇实践过程 + 2 篇问题排查，不覆盖已有修改）
 make dev-api        # 终端1：API :8000
 make dev-web        # 终端2：展示端 :3000
 make dev-admin      # 终端3：管理端 http://localhost:5173/admin/

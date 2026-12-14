@@ -80,7 +80,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (parsed.csrf_token) {
         setCsrfToken(parsed.csrf_token);
       }
-      queryClient.clear();
+      // 注意：不能用 queryClient.clear()，它会移除 auth 查询对象，
+      // 之后 setQueryData 建的是新查询，AuthProvider 的旧观察者收不到
+      // 用户状态，登录成功也会被守卫弹回登录页（刷新才恢复）。
+      queryClient.removeQueries({
+        predicate: (query) => query.queryKey[0] !== "auth",
+      });
       queryClient.setQueryData(["auth", "me"], parsed);
       return parsed.user;
     },
@@ -98,7 +103,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (currentUserId) {
         await clearUserLocalDrafts(currentUserId);
       }
-      queryClient.clear();
+      queryClient.removeQueries({
+        predicate: (query) => query.queryKey[0] !== "auth",
+      });
       queryClient.setQueryData(["auth", "me"], null);
     }
   }, [meQuery.data?.user?.id, queryClient]);

@@ -68,16 +68,34 @@ export function isTaskOverdue(
   return getShanghaiToday() > dueDate.slice(0, 10);
 }
 
+const ERROR_MESSAGES_ZH: Record<string, string> = {
+  INVALID_CREDENTIALS: "用户名或密码不正确，请检查后重试",
+  ACCOUNT_LOCKED: "登录失败次数过多，账号已临时锁定，请稍后再试",
+  UNAUTHORIZED: "登录状态已失效，请重新登录",
+  FORBIDDEN: "没有权限执行这个操作",
+  NOT_FOUND: "要找的内容不存在",
+  VERSION_CONFLICT: "内容已被另一位管理员修改，请刷新后重试",
+  VALIDATION_ERROR: "填写内容不符合要求，请检查后重试",
+};
+
 export function getErrorMessage(err: unknown, fallback = "操作失败，请稍后重试"): string {
   if (!err) return fallback;
   if (err instanceof ApiError) {
-    const msg = err.message || fallback;
-    if (err.code && err.code !== "HTTP_ERROR" && !msg.includes(err.code)) {
-      return `${msg} (${err.code})`;
+    if (err.code && ERROR_MESSAGES_ZH[err.code]) {
+      return ERROR_MESSAGES_ZH[err.code];
     }
+    if (err.status === 401) return ERROR_MESSAGES_ZH.UNAUTHORIZED;
+    const msg = err.message || fallback;
+    // 后端英文原样透传对用户不友好；纯英文信息时退回中文兜底文案
+    if (/^[\x00-\x7F]+$/.test(msg)) return fallback;
     return msg;
   }
-  if (err instanceof Error) return err.message || fallback;
+  if (err instanceof Error) {
+    if (/failed to fetch|network/i.test(err.message)) {
+      return "连不上服务器，请确认后端服务已启动";
+    }
+    return err.message || fallback;
+  }
   return String(err);
 }
 

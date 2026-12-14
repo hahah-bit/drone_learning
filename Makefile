@@ -1,4 +1,4 @@
-.PHONY: setup db-up migrate seed-dev dev collect test build smoke
+.PHONY: setup db-up migrate seed-dev seed-demo dev collect test build smoke
 setup:
 	python3 -m venv .venv && .venv/bin/pip install -r backend/requirements-dev.txt
 	npm install
@@ -9,6 +9,8 @@ migrate:
 	cd backend && ../.venv/bin/alembic upgrade head
 seed-dev:
 	cd backend && ../.venv/bin/python -m app.seed
+seed-demo:
+	cd backend && ../.venv/bin/python -m app.seed_demo
 dev:
 	@echo "分别在三个终端运行：make dev-api / make dev-web / make dev-admin（worker: make dev-worker）"
 dev-api:

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Compass, Search, Settings } from "lucide-react";
+import { Compass, Search } from "lucide-react";
 import "@drone/ui/styles.css";
 import "./globals.css";
 import { getSettings } from "@/lib/api";
@@ -37,7 +37,7 @@ export default async function RootLayout({
         <header className="site-header glass">
           <div className="site-header-inner">
             <Link href="/" className="site-brand">
-              <span className="site-brand-mark" aria-hidden="true">
+              <span className="site-brand-icon" aria-hidden="true">
                 <Compass size={18} />
               </span>
               <span>{siteName}</span>
@@ -61,17 +61,16 @@ export default async function RootLayout({
                   type="search"
                   name="q"
                   className="header-search-input"
-                  placeholder="搜索教程、问题或资源..."
+                  placeholder="搜索教程、问题或资源"
                   aria-label="站内搜索"
                 />
                 <button type="submit" className="header-search-btn" aria-label="搜索">
-                  <Search size={15} />
+                  <Search size={14} />
                 </button>
               </form>
 
-              <a href="/admin/" className="admin-entry-link">
-                <Settings size={14} aria-hidden="true" />
-                <span>管理端</span>
+              <a href="/admin/" className="header-admin-link">
+                管理端
               </a>
             </div>
           </div>
@@ -81,13 +80,13 @@ export default async function RootLayout({
 
         <footer className="site-footer">
           <div className="site-footer-inner">
-            <span>{siteName} · 无人机工程实践教程与资源索引</span>
+            <span>{siteName}</span>
             <div className="footer-links">
-              <Link href="/tutorials">教程目录</Link>
-              <Link href="/issues">问题与解决</Link>
-              <Link href="/resources">外部资源</Link>
-              <Link href="/search">站内搜索</Link>
-              <a href="/admin/">管理后台</a>
+              <Link href="/tutorials">教程</Link>
+              <Link href="/issues">问题</Link>
+              <Link href="/resources">资源</Link>
+              <Link href="/search">搜索</Link>
+              <a href="/admin/">管理端</a>
             </div>
           </div>
         </footer>

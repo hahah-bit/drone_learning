@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, BookOpen, Bug, Clock, Layers } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { docTypeLabel } from "@drone/ui";
 import {
   countChapterDocs,
@@ -12,20 +12,27 @@ import {
   type NavDocumentItem,
 } from "@/lib/api";
 
-function collectChapterPreviewDocs(chapter: NavChapter, limit = 4): NavDocumentItem[] {
+function collectChapterDocs(chapter: NavChapter): NavDocumentItem[] {
   const result: NavDocumentItem[] = [];
   const walk = (node: NavChapter) => {
     for (const doc of node.documents ?? []) {
-      if (result.length >= limit) return;
       result.push(doc);
     }
     for (const child of node.children ?? []) {
-      if (result.length >= limit) return;
       walk(child);
     }
   };
   walk(chapter);
   return result;
+}
+
+function findFirstTutorialHref(chapters: NavChapter[]): string | null {
+  for (const chapter of chapters) {
+    const docs = collectChapterDocs(chapter);
+    const workflow = docs.find((d) => !d.type || d.type === "workflow");
+    if (workflow) return docHref({ slug: workflow.slug, type: "workflow" });
+  }
+  return null;
 }
 
 export default async function HomePage() {
@@ -40,174 +47,130 @@ export default async function HomePage() {
   const siteDescription =
     settings?.site_description?.trim() ||
     navigation?.course?.description?.trim() ||
-    "围绕无人机硬件搭建、飞控与仿真环境配置、自主飞行实践，优先呈现经过验证的最终流程，并沉淀详细调试过程、问题排查记录与外部精选资源。";
+    "从零开始认识无人机、完成硬件组装、飞控配置、仿真调试与安全首飞的工程实践教程。";
 
   const latestDocs = latestDocsRes?.items ?? [];
   const chapters = (navigation?.chapters ?? []).filter((ch) => countChapterDocs(ch) > 0);
+  const startHref = findFirstTutorialHref(chapters) || "/tutorials";
 
   return (
     <div className="container">
-      <section className="hero-card">
-        <div className="hero-eyebrow">开源工程实践教程</div>
-        <h1 className="hero-title">{siteName}</h1>
-        <p className="hero-desc">{siteDescription}</p>
-        <div className="hero-actions">
-          <Link href="/tutorials" className="btn btn-primary">
-            <span>开始阅读教程</span>
+      <section className="home-hero">
+        <h1 className="home-title">{siteName}</h1>
+        <p className="home-desc">{siteDescription}</p>
+        <div className="home-actions">
+          <Link href={startHref} className="btn btn-primary">
+            <span>开始阅读</span>
             <ArrowRight size={15} aria-hidden="true" />
           </Link>
-          <Link href="/issues" className="btn">
-            <span>查看常见问题</span>
-          </Link>
-          <Link href="/resources" className="btn">
-            <span>浏览外部资源</span>
-          </Link>
+          <div className="text-link-group">
+            <Link href="/issues" className="text-link">
+              问题记录
+            </Link>
+            <Link href="/resources" className="text-link">
+              外部资源
+            </Link>
+          </div>
         </div>
       </section>
 
-      <section aria-label="核心入口">
-        <div className="grid-3">
-          <Link href="/tutorials" className="card entry-card">
-            <span className="entry-card-icon" aria-hidden="true">
-              <BookOpen size={20} />
-            </span>
-            <h2 className="entry-card-title">教程目录</h2>
-            <p className="entry-card-desc">
-              按章节组织的最终流程文档，突出前置条件、执行步骤与验收方法，支持随时查阅详细实践过程。
-            </p>
-            <span className="entry-card-cta">
-              <span>进入教程</span>
-              <ArrowRight size={14} aria-hidden="true" />
-            </span>
-          </Link>
-
-          <Link href="/issues" className="card entry-card">
-            <span className="entry-card-icon" aria-hidden="true">
-              <Bug size={20} />
-            </span>
-            <h2 className="entry-card-title">问题与解决</h2>
-            <p className="entry-card-desc">
-              汇总搭建与联调中遇到的真实故障现象、软硬件环境、根因分析与验证方案，按状态快速检索。
-            </p>
-            <span className="entry-card-cta">
-              <span>查阅问题</span>
-              <ArrowRight size={14} aria-hidden="true" />
-            </span>
-          </Link>
-
-          <Link href="/resources" className="card entry-card">
-            <span className="entry-card-icon" aria-hidden="true">
-              <Layers size={20} />
-            </span>
-            <h2 className="entry-card-title">外部资源</h2>
-            <p className="entry-card-desc">
-              定期采集无人机相关的公开视频、顶会论文与 GitHub 开源项目元数据，一键直达原站。
-            </p>
-            <span className="entry-card-cta">
-              <span>浏览资源</span>
-              <ArrowRight size={14} aria-hidden="true" />
-            </span>
-          </Link>
-        </div>
-      </section>
-
-      <section className="section">
+      <section className="section" aria-labelledby="roadmap-heading">
         <div className="section-head">
-          <h2 className="section-title">最新教程</h2>
-          <Link href="/tutorials" className="small">
-            查看全部教程 →
+          <h2 id="roadmap-heading" className="section-title">
+            学习路线
+          </h2>
+          <Link href="/tutorials" className="section-more">
+            全部章节 →
+          </Link>
+        </div>
+
+        {chapters.length === 0 ? (
+          <p className="empty-line">暂无已发布的课程章节。</p>
+        ) : (
+          <ol className="roadmap-list">
+            {chapters.map((chapter, idx) => {
+              const num = String(idx + 1).padStart(2, "0");
+              const docs = collectChapterDocs(chapter);
+              return (
+                <li key={chapter.id} className="roadmap-chapter">
+                  <span className="roadmap-index" aria-hidden="true">
+                    {num}
+                  </span>
+                  <div className="roadmap-body">
+                    <div className="roadmap-chapter-head">
+                      <Link
+                        href={`/tutorials?chapter=${encodeURIComponent(chapter.id)}`}
+                        className="roadmap-chapter-title"
+                      >
+                        {chapter.title}
+                      </Link>
+                      <span className="roadmap-chapter-count">{docs.length} 篇</span>
+                    </div>
+                    {docs.length > 0 ? (
+                      <ul className="roadmap-docs">
+                        {docs.map((doc) => (
+                          <li key={doc.slug}>
+                            <Link href={docHref(doc)} className="roadmap-doc-link">
+                              <span>{doc.title}</span>
+                              {doc.type && doc.type !== "workflow" ? (
+                                <span className="roadmap-doc-type">
+                                  · {docTypeLabel(doc.type)}
+                                </span>
+                              ) : null}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </section>
+
+      <section className="section" aria-labelledby="latest-heading">
+        <div className="section-head">
+          <h2 id="latest-heading" className="section-title">
+            最新教程
+          </h2>
+          <Link href="/tutorials" className="section-more">
+            查看全部 →
           </Link>
         </div>
 
         {latestDocs.length === 0 ? (
-          <div className="card empty-state">
-            <h3 className="empty-state-title">暂无已发布的教程</h3>
-            <p className="empty-state-desc">
-              当管理员发布「最终流程」文档后，最新教程会自动展示在这里。
-            </p>
-          </div>
+          <p className="empty-line">暂无已发布的教程。</p>
         ) : (
-          <div className="doc-list">
+          <ul className="row-list">
             {latestDocs.map((doc) => {
               const dateStr = formatDate(doc.updated_at || doc.published_at);
               const tags = Array.isArray(doc.tags) ? doc.tags : [];
               return (
-                <article key={doc.slug} className="card doc-row">
-                  <div className="doc-row-top">
-                    <Link href={docHref(doc)} className="doc-row-title">
+                <li key={doc.slug} className="row-item">
+                  <div className="row-head">
+                    <Link href={docHref(doc)} className="row-title">
                       {doc.title || doc.slug}
                     </Link>
-                    <span className="tag">{docTypeLabel(doc.type || "workflow")}</span>
                   </div>
-                  {doc.summary ? <p className="doc-row-summary">{doc.summary}</p> : null}
-                  <div className="doc-row-meta">
-                    {dateStr ? (
-                      <span className="meta-inline">
-                        <Clock size={13} aria-hidden="true" />
-                        <span>更新于 {dateStr}</span>
-                      </span>
-                    ) : null}
+                  {doc.summary ? <p className="row-summary">{doc.summary}</p> : null}
+                  <div className="row-meta">
+                    {dateStr ? <span>{dateStr}</span> : null}
                     {tags.length > 0 ? (
-                      <div className="tag-list">
+                      <div className="meta-tags">
                         {tags.slice(0, 5).map((tag) => (
-                          <span key={tag} className="tag-muted">
+                          <span key={tag} className="meta-tag">
                             #{tag}
                           </span>
                         ))}
                       </div>
                     ) : null}
                   </div>
-                </article>
+                </li>
               );
             })}
-          </div>
-        )}
-      </section>
-
-      <section className="section">
-        <div className="section-head">
-          <h2 className="section-title">章节概览</h2>
-          <Link href="/tutorials" className="small">
-            完整学习目录 →
-          </Link>
-        </div>
-
-        {chapters.length === 0 ? (
-          <div className="card empty-state">
-            <h3 className="empty-state-title">章节目录正在整理中</h3>
-            <p className="empty-state-desc">
-              暂无公开可见的课程章节。发布章节内的教程后，这里将自动呈现学习路线。
-            </p>
-          </div>
-        ) : (
-          <div className="grid-2">
-            {chapters.map((chapter) => {
-              const totalCount = countChapterDocs(chapter);
-              const previewDocs = collectChapterPreviewDocs(chapter, 4);
-              return (
-                <div key={chapter.id} className="card chapter-group" style={{ marginBottom: 0 }}>
-                  <div className="chapter-heading">
-                    <span>{chapter.title}</span>
-                    <span className="tag-muted">{totalCount} 篇</span>
-                  </div>
-                  {previewDocs.length > 0 ? (
-                    <ul className="chapter-doc-list">
-                      {previewDocs.map((doc) => (
-                        <li key={doc.slug} className="chapter-doc-item">
-                          <Link href={docHref(doc)}>
-                            <span>{doc.title}</span>
-                            <span className="muted small">
-                              {docTypeLabel(doc.type || "workflow")}
-                            </span>
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
+          </ul>
         )}
       </section>
     </div>

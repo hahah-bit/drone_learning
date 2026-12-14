@@ -137,8 +137,112 @@ function buildQuery(entries: Array<[string, string | number | undefined | null]>
   return qs ? `?${qs}` : "";
 }
 
+interface RawNavCourse extends NavigationCourse {
+  id?: string;
+  chapters?: RawNavChapter[];
+}
+
+interface RawNavChapter extends Omit<NavChapter, "children" | "documents"> {
+  sort_order?: number;
+  children?: RawNavChapter[];
+  documents?: NavDocumentItem[];
+}
+
+interface RawNavigationResponse {
+  courses?: RawNavCourse[];
+  course?: NavigationCourse | null;
+  chapters?: RawNavChapter[];
+}
+
+interface RawDocumentDetail extends DocumentDetail {
+  related_workflow?: RelatedDocumentItem | null;
+}
+
+function normalizeStringList(list: unknown): string[] {
+  if (!Array.isArray(list)) return [];
+  return list.filter((item): item is string => typeof item === "string" && item.trim() !== "");
+}
+
+function normalizeChapters(chapters?: RawNavChapter[] | null): NavChapter[] {
+  if (!Array.isArray(chapters)) return [];
+  return [...chapters]
+    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+    .map((ch) => ({
+      id: ch.id,
+      title: ch.title,
+      documents: Array.isArray(ch.documents)
+        ? ch.documents.filter((doc): doc is NavDocumentItem => Boolean(doc && doc.slug))
+        : [],
+      children: normalizeChapters(ch.children),
+    }));
+}
+
+function normalizeDocumentItem<T extends DocumentListItem>(doc: T): T {
+  return {
+    ...doc,
+    tags: normalizeStringList(doc.tags),
+  };
+}
+
+function inferResourceSource(rawUrl?: string | null): string | undefined {
+  if (!rawUrl) return undefined;
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, "");
+    if (!host) return undefined;
+    if (host === "github.com" || host.endsWith(".github.com")) return "github";
+    if (host === "youtube.com" || host === "youtu.be" || host.endsWith(".youtube.com")) return "youtube";
+    if (host === "bilibili.com" || host.endsWith(".bilibili.com")) return "bilibili";
+    if (host === "arxiv.org" || host.endsWith(".arxiv.org")) return "arxiv";
+    if (host === "openreview.net" || host.endsWith(".openreview.net")) return "openreview";
+    if (host === "proceedings.mlr.press") return "pmlr";
+    if (host.includes("hackertube")) return "hackertube";
+    return host;
+  } catch {
+    return undefined;
+  }
+}
+
+function normalizeResource(item: PublicResource): PublicResource {
+  const url = item.url || item.canonical_url || undefined;
+  const year =
+    typeof item.year === "number"
+      ? item.year
+      : typeof item.published_year === "number"
+        ? item.published_year
+        : undefined;
+  return {
+    ...item,
+    url,
+    canonical_url: item.canonical_url || url,
+    year,
+    published_year: year,
+    source: item.source?.trim() || inferResourceSource(url),
+    tags: normalizeStringList(item.tags),
+    authors: normalizeStringList(item.authors),
+  };
+}
+
 export async function getNavigation(): Promise<NavigationResponse | null> {
-  return fetchPublic<NavigationResponse>("/api/v1/public/navigation");
+  const raw = await fetchPublic<RawNavigationResponse>("/api/v1/public/navigation");
+  if (!raw) return null;
+
+  if (Array.isArray(raw.courses) && raw.courses.length > 0) {
+    const first = raw.courses[0];
+    const chapters = raw.courses.flatMap((course) => normalizeChapters(course.chapters));
+    return {
+      course: {
+        name: first.name,
+        slug: first.slug,
+        description: first.description,
+      },
+      chapters,
+    };
+  }
+
+  return {
+    course: raw.course ?? null,
+    chapters: normalizeChapters(raw.chapters),
+  };
 }
 
 export async function getDocuments(params: DocumentsParams = {}): Promise<DocumentListResponse | null> {
@@ -152,12 +256,36 @@ export async function getDocuments(params: DocumentsParams = {}): Promise<Docume
     ["page", params.page],
     ["page_size", params.page_size],
   ]);
-  return fetchPublic<DocumentListResponse>(`/api/v1/public/documents${qs}`);
+  const raw = await fetchPublic<DocumentListResponse>(`/api/v1/public/documents${qs}`);
+  if (!raw) return null;
+  const items = Array.isArray(raw.items) ? raw.items.map((item) => normalizeDocumentItem(item)) : [];
+  return {
+    ...raw,
+    items,
+  };
 }
 
 export async function getDocument(slug: string): Promise<DocumentDetail | null> {
   if (!slug) return null;
-  return fetchPublic<DocumentDetail>(`/api/v1/public/documents/${encodeURIComponent(slug)}`);
+  const raw = await fetchPublic<RawDocumentDetail>(`/api/v1/public/documents/${encodeURIComponent(slug)}`);
+  if (!raw) return null;
+
+  const relatedMap = new Map<string, RelatedDocumentItem>();
+  if (raw.related_workflow?.slug) {
+    relatedMap.set(raw.related_workflow.slug, raw.related_workflow);
+  }
+  if (Array.isArray(raw.related)) {
+    for (const item of raw.related) {
+      if (item?.slug && !relatedMap.has(item.slug)) {
+        relatedMap.set(item.slug, item);
+      }
+    }
+  }
+
+  return {
+    ...normalizeDocumentItem(raw),
+    related: Array.from(relatedMap.values()),
+  };
 }
 
 export async function getResources(params: ResourcesParams = {}): Promise<ResourceListResponse | null> {
@@ -169,14 +297,29 @@ export async function getResources(params: ResourcesParams = {}): Promise<Resour
     ["page", params.page],
     ["page_size", params.page_size],
   ]);
-  return fetchPublic<ResourceListResponse>(`/api/v1/public/resources${qs}`);
+  const raw = await fetchPublic<ResourceListResponse>(`/api/v1/public/resources${qs}`);
+  if (!raw) return null;
+  const items = Array.isArray(raw.items) ? raw.items.map((item) => normalizeResource(item)) : [];
+  return {
+    ...raw,
+    items,
+  };
 }
 
 export async function search(q: string): Promise<SearchResponse | null> {
   const trimmed = (q || "").trim();
   if (!trimmed) return { documents: [], resources: [] };
   const qs = buildQuery([["q", trimmed]]);
-  return fetchPublic<SearchResponse>(`/api/v1/public/search${qs}`);
+  const raw = await fetchPublic<SearchResponse>(`/api/v1/public/search${qs}`);
+  if (!raw) return null;
+  return {
+    documents: Array.isArray(raw.documents)
+      ? raw.documents.map((doc) => normalizeDocumentItem(doc))
+      : [],
+    resources: Array.isArray(raw.resources)
+      ? raw.resources.map((res) => normalizeResource(res))
+      : [],
+  };
 }
 
 export async function getSettings(): Promise<PublicSettings | null> {
@@ -239,6 +382,12 @@ export function resourceSourceLabel(source?: string | null): string {
       return "HackerTube";
     case "github":
       return "GitHub";
+    case "youtube":
+      return "YouTube";
+    case "bilibili":
+      return "Bilibili";
+    case "arxiv":
+      return "arXiv";
     case "pmlr":
       return "PMLR";
     case "openreview":

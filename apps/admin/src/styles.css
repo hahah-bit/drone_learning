@@ -316,7 +316,7 @@ html, body, #root {
   gap: 12px;
 }
 
-/* Login page */
+/* Login page：天空毛玻璃卡片，背景渐变来自 @drone/ui 主题 */
 .login-wrap {
   min-height: 100vh;
   display: flex;
@@ -328,7 +328,25 @@ html, body, #root {
 .login-card {
   width: 100%;
   max-width: 400px;
-  padding: 28px;
+  padding: 34px 32px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(22px) saturate(1.6);
+  -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 24px 60px rgba(63, 98, 160, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.login-card .input {
+  padding: 12px 14px;
+  font-size: 15px;
+  border-radius: 12px;
+}
+
+.login-card .btn-primary {
+  padding: 12px 16px;
+  font-size: 15px;
+  border-radius: 12px;
 }
 
 /* Editor split pane */

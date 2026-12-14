@@ -1,0 +1,9 @@
+FROM node:24-alpine
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY apps/web/package.json apps/web/
+COPY apps/admin/package.json apps/admin/
+COPY packages packages
+RUN npm ci --workspace=apps/admin --include-workspace-root
+COPY apps/admin apps/admin
+RUN npm run build -w apps/admin

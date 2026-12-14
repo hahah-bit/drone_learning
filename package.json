@@ -1,0 +1,12 @@
+{
+  "name": "drone-learning",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": ["apps/web", "apps/admin", "packages/ui", "packages/content-renderer", "packages/api-client"],
+  "scripts": {
+    "dev:web": "npm run dev -w apps/web",
+    "dev:admin": "npm run dev -w apps/admin",
+    "build": "npm run build -w apps/web && npm run build -w apps/admin"
+  },
+  "engines": { "node": ">=24" }
+}

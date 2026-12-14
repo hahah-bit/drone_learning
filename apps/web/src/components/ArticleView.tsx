@@ -1,0 +1,336 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  ChevronRight,
+  Clock,
+  Cpu,
+  List,
+  Tag,
+} from "lucide-react";
+import { docTypeLabel } from "@drone/ui";
+import { extractToc, renderMarkdown, type TocItem } from "@drone/content-renderer";
+import {
+  countChapterDocs,
+  docHref,
+  formatDate,
+  getDocument,
+  getNavigation,
+  issueStatusMeta,
+  type NavChapter,
+} from "@/lib/api";
+
+function ChapterNavTree({
+  chapters,
+  currentSlug,
+  depth = 0,
+}: {
+  chapters: NavChapter[];
+  currentSlug: string;
+  depth?: number;
+}) {
+  const nonEmpty = chapters.filter((ch) => countChapterDocs(ch) > 0);
+  if (nonEmpty.length === 0) return null;
+
+  return (
+    <div className={depth > 0 ? "nav-tree-sub" : undefined}>
+      {nonEmpty.map((chapter) => {
+        const docs = chapter.documents ?? [];
+        const children = chapter.children ?? [];
+        return (
+          <div key={chapter.id}>
+            <div className="nav-tree-chapter">{chapter.title}</div>
+            {docs.length > 0 ? (
+              <ul className="nav-tree-list">
+                {docs.map((item) => {
+                  const active = item.slug === currentSlug;
+                  return (
+                    <li key={item.slug}>
+                      <Link
+                        href={docHref(item)}
+                        className={`nav-tree-link ${active ? "nav-tree-link-active" : ""}`}
+                        aria-current={active ? "page" : undefined}
+                      >
+                        {item.title}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+            {children.length > 0 ? (
+              <ChapterNavTree
+                chapters={children}
+                currentSlug={currentSlug}
+                depth={depth + 1}
+              />
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function TocList({ items }: { items: TocItem[] }) {
+  if (items.length === 0) {
+    return (
+      <p className="muted small" style={{ margin: 0 }}>
+        本文暂无小节标题
+      </p>
+    );
+  }
+
+  return (
+    <ul className="toc-list">
+      {items.map((item, idx) => (
+        <li
+          key={`${item.id}-${idx}`}
+          className={`toc-item ${item.level === 2 ? "toc-level-2" : ""} ${item.level >= 3 ? "toc-level-3" : ""}`}
+        >
+          <a href={`#${item.id}`}>{item.text}</a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export async function buildArticleMetadata(
+  slug: string,
+  fallbackSection: string,
+): Promise<Metadata> {
+  const doc = await getDocument(slug);
+  if (!doc) {
+    return {
+      title: `未找到文档 - ${fallbackSection}`,
+      description: "请求的文档不存在或尚未公开发布。",
+    };
+  }
+  const typeText = docTypeLabel(doc.type || "workflow");
+  return {
+    title: doc.title || slug,
+    description:
+      doc.summary?.trim() || `${typeText}：${doc.title || slug}`,
+  };
+}
+
+export async function ArticleView({
+  slug,
+  sectionHref,
+  sectionLabel,
+}: {
+  slug: string;
+  sectionHref: string;
+  sectionLabel: string;
+}) {
+  const [doc, navigation] = await Promise.all([getDocument(slug), getNavigation()]);
+
+  if (!doc) {
+    notFound();
+  }
+
+  const bodyMd = doc.body_md ?? "";
+  const html = renderMarkdown(bodyMd);
+  const toc = extractToc(bodyMd);
+  const chapters = (navigation?.chapters ?? []).filter((ch) => countChapterDocs(ch) > 0);
+  const tags = Array.isArray(doc.tags) ? doc.tags.filter(Boolean) : [];
+  const related = Array.isArray(doc.related) ? doc.related.filter((r) => r?.slug) : [];
+  const updatedStr = formatDate(doc.updated_at || doc.published_at);
+  const publishedStr = formatDate(doc.published_at);
+  const docType = doc.type || "workflow";
+  const issueSt = docType === "issue" ? issueStatusMeta(doc.issue_status) : null;
+  const coverUrl = doc.cover_asset_id
+    ? `/api/v1/public/assets/${encodeURIComponent(doc.cover_asset_id)}`
+    : null;
+
+  return (
+    <div className="container-wide">
+      <div className="article-mobile-drawers">
+        {chapters.length > 0 ? (
+          <details className="card mobile-drawer">
+            <summary>
+              <span className="meta-inline">
+                <BookOpen size={15} aria-hidden="true" />
+                <span>章节导航</span>
+              </span>
+              <span className="muted small">展开 / 收起</span>
+            </summary>
+            <div className="mobile-drawer-body">
+              <ChapterNavTree chapters={chapters} currentSlug={doc.slug} />
+            </div>
+          </details>
+        ) : null}
+
+        {toc.length > 0 ? (
+          <details className="card mobile-drawer">
+            <summary>
+              <span className="meta-inline">
+                <List size={15} aria-hidden="true" />
+                <span>页内目录（{toc.length}）</span>
+              </span>
+              <span className="muted small">展开 / 收起</span>
+            </summary>
+            <div className="mobile-drawer-body">
+              <TocList items={toc} />
+            </div>
+          </details>
+        ) : null}
+      </div>
+
+      <div className="article-layout">
+        <aside className="article-sidebar glass" aria-label="章节导航">
+          <div className="sidebar-title">
+            <BookOpen size={14} aria-hidden="true" />
+            <span>章节导航</span>
+          </div>
+          {chapters.length > 0 ? (
+            <ChapterNavTree chapters={chapters} currentSlug={doc.slug} />
+          ) : (
+            <p className="muted small" style={{ margin: 0 }}>
+              暂无公开章节目录
+            </p>
+          )}
+        </aside>
+
+        <article className="article-surface">
+          <header className="article-header">
+            <nav
+              aria-label="面包屑导航"
+              className="meta-inline muted small"
+              style={{ marginBottom: "12px", flexWrap: "wrap" }}
+            >
+              <Link href="/">首页</Link>
+              <ChevronRight size={13} aria-hidden="true" />
+              <Link href={sectionHref}>{sectionLabel}</Link>
+            </nav>
+
+            <div className="article-badges">
+              <span className="tag">{docTypeLabel(docType)}</span>
+              {issueSt ? (
+                <span className={`badge badge-${issueSt.tone}`}>{issueSt.label}</span>
+              ) : null}
+            </div>
+
+            <h1 className="article-title">{doc.title || doc.slug}</h1>
+
+            {doc.summary ? <p className="article-summary">{doc.summary}</p> : null}
+
+            <div className="article-meta">
+              {updatedStr ? (
+                <span className="meta-inline">
+                  <Clock size={14} aria-hidden="true" />
+                  <span>更新于 {updatedStr}</span>
+                </span>
+              ) : null}
+              {publishedStr && publishedStr !== updatedStr ? (
+                <span>发布于 {publishedStr}</span>
+              ) : null}
+              {tags.length > 0 ? (
+                <div className="tag-list">
+                  <Tag size={13} aria-hidden="true" />
+                  {tags.map((tag) => (
+                    <span key={tag} className="tag-muted">
+                      #{tag}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            {doc.environment ? (
+              <div className="article-env">
+                <span className="meta-inline" style={{ fontWeight: 600, marginRight: "6px" }}>
+                  <Cpu size={14} aria-hidden="true" />
+                  <span>适用环境：</span>
+                </span>
+                <span>{doc.environment}</span>
+              </div>
+            ) : null}
+          </header>
+
+          {coverUrl ? (
+            <img
+              src={coverUrl}
+              alt={doc.title || "文章封面"}
+              className="article-cover"
+            />
+          ) : null}
+
+          <div className="article-body">
+            {bodyMd.trim() ? (
+              <div
+                className="prose"
+                dangerouslySetInnerHTML={{ __html: html }}
+              />
+            ) : (
+              <p className="muted">本文暂无正文内容。</p>
+            )}
+          </div>
+
+          {related.length > 0 ? (
+            <section className="article-related" aria-label="关联内容">
+              <h2 className="article-related-title">关联内容</h2>
+              <div className="related-list">
+                {related.map((item) => (
+                  <Link
+                    key={`${item.type || "doc"}-${item.slug}`}
+                    href={docHref(item)}
+                    className="related-link"
+                  >
+                    <span>{item.title || item.slug}</span>
+                    <span className="tag">{docTypeLabel(item.type || "workflow")}</span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {doc.prev || doc.next ? (
+            <nav className="article-pager" aria-label="前后篇导航">
+              {doc.prev?.slug ? (
+                <Link
+                  href={docHref({ slug: doc.prev.slug, type: doc.prev.type || docType })}
+                  className="pager-card"
+                >
+                  <span className="pager-label">
+                    <ArrowLeft size={13} aria-hidden="true" />
+                    <span>上一篇</span>
+                  </span>
+                  <span className="pager-title">{doc.prev.title || doc.prev.slug}</span>
+                </Link>
+              ) : (
+                <div />
+              )}
+
+              {doc.next?.slug ? (
+                <Link
+                  href={docHref({ slug: doc.next.slug, type: doc.next.type || docType })}
+                  className="pager-card pager-card-next"
+                >
+                  <span className="pager-label">
+                    <span>下一篇</span>
+                    <ArrowRight size={13} aria-hidden="true" />
+                  </span>
+                  <span className="pager-title">{doc.next.title || doc.next.slug}</span>
+                </Link>
+              ) : (
+                <div />
+              )}
+            </nav>
+          ) : null}
+        </article>
+
+        <aside className="article-sidebar glass" aria-label="页内目录">
+          <div className="sidebar-title">
+            <List size={14} aria-hidden="true" />
+            <span>页内目录</span>
+          </div>
+          <TocList items={toc} />
+        </aside>
+      </div>
+    </div>
+  );
+}

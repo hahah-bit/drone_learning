@@ -48,6 +48,16 @@ Windows 推荐 WSL2。端口为 web 3000、admin 5173 和 api 8000。管理端�
 首页使用 [GSAP React](https://github.com/greensock/react) 管理入场和视差。课程导览在可见时每 7.5 秒切换一节，鼠标悬停或键盘聚焦会暂停，也支持滑动、方向键和手动暂停。系统开启减少动态效果时默认暂停。
 无人机主题使用 [Three.js](https://github.com/mrdoob/three.js) 绘制四旋翼，不支持 WebGL 2 时显示静态图。
 
+## 《认识硬件》与自定义图鉴
+
+在管理端「书架」新建书籍时，选择「硬件图鉴」。普通书籍继续使用章节模板。图鉴里可以复制一款硬件，也可以选择内置开发板或上传自己的 JPG、PNG、WebP 图片和静态 GLB 2.0 模型。每款可编辑 1 至 6 个部件，填写说明、参数、资料和关联的教程、笔记、问题。内置模型按编号对应部件，自定义素材可在预览中点选位置。上传的 GLB 使用正视图标注，优先将标记附着在点击命中的网格表面。
+
+保存草稿只更新后台，发布后才更新读者看到的版本。硬件按发布时的排序值排列。整本隐藏或最后一款下架后，书架也会隐藏对应图鉴。书籍模板在创建时选定。
+
+已有数据库在 `backend` 运行 `alembic upgrade head`，再运行 `python -m app.seed_hardware` 安装示例。完整初始化 `python -m app.seed` 已包含这一步。重复运行不会覆盖或恢复已经修改、下架或删除的示例。
+
+打开 `/tutorials?book=hardware-atlas`，在模型外横向滑动切换硬件。拖动模型旋转，双指缩放，点编号或说明查看部件。全屏时按 Esc 可退出。三款示例模型支持拆开和合拢。自定义 GLB 需要包含多个可独立移动的网格才能拆开。模型使用 WebGL 2，外观与布线仅作教学示意。参数和布局参考 [乐鑫 ESP32-S3-DevKitC-1 v1.1](https://docs.espressif.com/projects/esp-dev-kits/zh_CN/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html)、[Raspberry Pi Pico](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html) 与 [Arduino UNO R3](https://docs.arduino.cc/hardware/uno-rev3/) 原厂文档。
+
 ## 实践流程
 
 在管理端 `/admin/flows` 新建或编辑一个阶段，填写简介、排序和封面。在「步骤概览」可以直接关联已发布的教程、问题和笔记。小节支持三级自动编号、整组移动、Markdown、插图、模型、参数、LaTeX、代码和清单。先保存草稿再预览，发布后读者才能在 `/process` 看到修改。下架保留草稿，删除需先下架。旧笔记路径 `/process/<slug>` 继续有效。

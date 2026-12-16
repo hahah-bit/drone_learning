@@ -1,5 +1,5 @@
 import type { PublicDocument, ResourceItem } from "@drone/api-client";
-import type { PublicFlow } from "@drone/ui";
+import type { HardwareItem, PublicFlow } from "@drone/ui";
 
 const API_BASE = (process.env.INTERNAL_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 
@@ -27,6 +27,8 @@ export interface Book {
   description: string;
   tags: string[];
   chapters: NavChapter[];
+  template: "hardware" | "standard";
+  hardware_count: number;
 }
 
 export interface NavigationResponse {
@@ -141,6 +143,10 @@ export function getFlows() {
   return fetchPublic<{ items: PublicFlow[] }>("/api/v1/public/flows");
 }
 
+export function getHardware(id: string) {
+  return fetchPublic<{ items: HardwareItem[] }>("/api/v1/public/books/" + encodeURIComponent(id) + "/hardware");
+}
+
 function buildQuery(entries: Array<[string, string | number | undefined | null]>): string {
   const sp = new URLSearchParams();
   for (const [k, v] of entries) {
@@ -245,15 +251,18 @@ export async function getNavigation(): Promise<NavigationResponse | null> {
   const courses = raw.courses ?? [{ ...raw.course, chapters: raw.chapters }];
   const books = [...courses]
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
-    .map((course) => ({
+    .map((course): Book => ({
       id: course.id || course.slug || "default",
       slug: course.slug || course.id || "default",
       name: course.name || "未命名书籍",
       description: course.description || "",
       tags: normalizeStringList(course.tags),
+      template: course.template ?? "standard",
+      hardware_count: course.hardware_count ?? 0,
       chapters: normalizeChapters(course.chapters),
     }))
-    .filter(book => book.chapters.some(ch => countChapterDocs(ch) > 0));
+    .filter(book => book.template === "hardware" ? book.hardware_count > 0
+      : book.chapters.some(ch => countChapterDocs(ch) > 0));
   return { books };
 }
 

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, ChevronRight, CircleDot, Clock3, NotepadText } from "lucide-react";
-import { bookDocs, bookHref, chapterDocs, chapterPath, docHref, getNavigation, shelfHref, type Book, type NavChapter, type NavDocumentItem } from "@/lib/api";
+import { bookDocs, bookHref, chapterDocs, chapterPath, docHref, getHardware, getNavigation, shelfHref, type Book, type NavChapter, type NavDocumentItem } from "@/lib/api";
 import { BookCover } from "@/components/BookCover";
+import { HardwareShelf } from "./HardwareShelf";
 
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -135,6 +136,21 @@ export default async function TutorialsPage({ searchParams }: { searchParams: Pr
     const selected = book && id ? chapterPath(book.chapters, id) : [];
     if (!book || (id && !selected.length)) {
       return <p className="empty-line">此书或章节暂未开放。 <Link href="/">返回书架</Link></p>;
+    }
+    if (book.template === "hardware") {
+      const catalog = await getHardware(book.id);
+      if (!catalog?.items.length) return <p className="empty-line">暂时无法读取图鉴。 <Link href="/">返回书架</Link></p>;
+      const available = new Set(books.flatMap(b => bookDocs(b).map(docHref)));
+      function visible({ url }: { url: string }) {
+        const path = url.split(/[?#]/)[0];
+        return !/^\/(issues|tutorials|process)\/[^/]+$/.test(path) || available.has(path);
+      }
+      const items = catalog.items.map(item => ({
+        ...item, links: item.links.filter(visible),
+        parts: item.parts.map(part => ({ ...part, links: part.links.filter(visible) })),
+      }));
+      return <HardwareShelf key={book.id} name={book.name} items={items}
+        back={shelfHref(book.tags.includes(topic) ? topic : "")} initial={first(sp.hardware)} />;
     }
     return <BookPage book={book} selected={selected} topic={book.tags.includes(topic) ? topic : ""}
       type={first(sp.type)} number={books.indexOf(book) + 1} />;

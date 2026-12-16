@@ -1,4 +1,7 @@
 .table {
+  border: 0;
+  padding: 0;
+  margin: 0;
   width: 100%;
   height: 100%;
   position: relative;
@@ -9,6 +12,30 @@
   color: #555d66;
   background: radial-gradient(ellipse at 37% 35%, #fafbfd, #e8ebef 75%, #dce0e5);
 }
+.table:modal {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  max-height: none;
+  max-width: none;
+  border-radius: 0;
+  overscroll-behavior: contain;
+}
+.table:modal .surface { touch-action: none }
+.expand {
+  position: absolute;
+  right: 10px;
+  top: 9px;
+  background: #ffffffcc;
+  border: 1px solid #23364218;
+  box-shadow: var(--shadow-sm);
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+}
+.expand:hover { background: white }
 .table::before {
   content: "";
   position: absolute;
@@ -25,7 +52,7 @@
   position: absolute;
   top: 15px;
   left: 18px;
-  right: 18px;
+  right: 55px;
   justify-content: space-between;
   font-size: 12px;
 }

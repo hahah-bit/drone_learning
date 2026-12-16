@@ -3908,6 +3908,382 @@
      }
     }
    }
+  },
+  "/api/v1/public/books/{book_id}/hardware": {
+   "get": {
+    "tags": [
+     "hardware"
+    ],
+    "summary": "Public Hardware",
+    "operationId": "public_hardware_api_v1_public_books__book_id__hardware_get",
+    "parameters": [
+     {
+      "name": "book_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Book Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HardwareList"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/books/{book_id}/hardware": {
+   "get": {
+    "tags": [
+     "hardware"
+    ],
+    "summary": "Admin Hardware",
+    "operationId": "admin_hardware_api_v1_admin_books__book_id__hardware_get",
+    "parameters": [
+     {
+      "name": "book_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Book Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HardwareList"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "hardware"
+    ],
+    "summary": "Create Hardware",
+    "operationId": "create_hardware_api_v1_admin_books__book_id__hardware_post",
+    "parameters": [
+     {
+      "name": "book_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Book Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HardwareData"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HardwareItem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/books/{book_id}/hardware/{item_id}": {
+   "put": {
+    "tags": [
+     "hardware"
+    ],
+    "summary": "Update Hardware",
+    "operationId": "update_hardware_api_v1_admin_books__book_id__hardware__item_id__put",
+    "parameters": [
+     {
+      "name": "book_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Book Id"
+      }
+     },
+     {
+      "name": "item_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Item Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HardwareUpdate"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HardwareItem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "hardware"
+    ],
+    "summary": "Delete Hardware",
+    "operationId": "delete_hardware_api_v1_admin_books__book_id__hardware__item_id__delete",
+    "parameters": [
+     {
+      "name": "book_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Book Id"
+      }
+     },
+     {
+      "name": "item_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Item Id"
+      }
+     },
+     {
+      "name": "expected_version",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "title": "Expected Version"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StatusOkResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/books/{book_id}/hardware/{item_id}/publish": {
+   "post": {
+    "tags": [
+     "hardware"
+    ],
+    "summary": "Publish Hardware",
+    "operationId": "publish_hardware_api_v1_admin_books__book_id__hardware__item_id__publish_post",
+    "parameters": [
+     {
+      "name": "book_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Book Id"
+      }
+     },
+     {
+      "name": "item_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Item Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HardwareVersion"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HardwareItem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/books/{book_id}/hardware/{item_id}/unpublish": {
+   "post": {
+    "tags": [
+     "hardware"
+    ],
+    "summary": "Unpublish Hardware",
+    "operationId": "unpublish_hardware_api_v1_admin_books__book_id__hardware__item_id__unpublish_post",
+    "parameters": [
+     {
+      "name": "book_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Book Id"
+      }
+     },
+     {
+      "name": "item_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Item Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HardwareVersion"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HardwareItem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -5645,6 +6021,15 @@
       "type": "array",
       "title": "Tags"
      },
+     "template": {
+      "type": "string",
+      "enum": [
+       "standard",
+       "hardware"
+      ],
+      "title": "Template",
+      "default": "standard"
+     },
      "name": {
       "type": "string",
       "maxLength": 150,
@@ -5731,6 +6116,19 @@
       "title": "Chapter Count",
       "default": 0
      },
+     "template": {
+      "type": "string",
+      "enum": [
+       "standard",
+       "hardware"
+      ],
+      "title": "Template"
+     },
+     "hardware_count": {
+      "type": "integer",
+      "title": "Hardware Count",
+      "default": 0
+     },
      "version": {
       "type": "integer",
       "title": "Version"
@@ -5755,6 +6153,7 @@
      "tags",
      "visible",
      "sort_order",
+     "template",
      "version",
      "created_at",
      "updated_at"
@@ -7221,6 +7620,434 @@
     "type": "object",
     "title": "HTTPValidationError"
    },
+   "HardwareData": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 150,
+      "minLength": 1,
+      "title": "Name"
+     },
+     "subtitle": {
+      "type": "string",
+      "maxLength": 200,
+      "title": "Subtitle",
+      "default": ""
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 20000,
+      "title": "Description",
+      "default": ""
+     },
+     "visual": {
+      "type": "string",
+      "enum": [
+       "esp32",
+       "pico",
+       "uno",
+       "image",
+       "glb"
+      ],
+      "title": "Visual"
+     },
+     "asset_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Asset Id"
+     },
+     "sort_order": {
+      "type": "integer",
+      "maximum": 2147483647.0,
+      "minimum": -2147483648.0,
+      "title": "Sort Order",
+      "default": 0
+     },
+     "parts": {
+      "items": {
+       "$ref": "#/components/schemas/HardwarePart"
+      },
+      "type": "array",
+      "maxItems": 6,
+      "title": "Parts"
+     },
+     "specs": {
+      "items": {
+       "$ref": "#/components/schemas/HardwareSpec"
+      },
+      "type": "array",
+      "maxItems": 50,
+      "title": "Specs"
+     },
+     "links": {
+      "items": {
+       "$ref": "#/components/schemas/HardwareLink"
+      },
+      "type": "array",
+      "maxItems": 30,
+      "title": "Links"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "name",
+     "visual"
+    ],
+    "title": "HardwareData"
+   },
+   "HardwareItem": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 150,
+      "minLength": 1,
+      "title": "Name"
+     },
+     "subtitle": {
+      "type": "string",
+      "maxLength": 200,
+      "title": "Subtitle",
+      "default": ""
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 20000,
+      "title": "Description",
+      "default": ""
+     },
+     "visual": {
+      "type": "string",
+      "enum": [
+       "esp32",
+       "pico",
+       "uno",
+       "image",
+       "glb"
+      ],
+      "title": "Visual"
+     },
+     "asset_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Asset Id"
+     },
+     "sort_order": {
+      "type": "integer",
+      "maximum": 2147483647.0,
+      "minimum": -2147483648.0,
+      "title": "Sort Order",
+      "default": 0
+     },
+     "parts": {
+      "items": {
+       "$ref": "#/components/schemas/HardwarePart"
+      },
+      "type": "array",
+      "maxItems": 6,
+      "title": "Parts"
+     },
+     "specs": {
+      "items": {
+       "$ref": "#/components/schemas/HardwareSpec"
+      },
+      "type": "array",
+      "maxItems": 50,
+      "title": "Specs"
+     },
+     "links": {
+      "items": {
+       "$ref": "#/components/schemas/HardwareLink"
+      },
+      "type": "array",
+      "maxItems": 30,
+      "title": "Links"
+     },
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "book_id": {
+      "type": "string",
+      "title": "Book Id"
+     },
+     "version": {
+      "type": "integer",
+      "title": "Version"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "draft",
+       "published"
+      ],
+      "title": "Status"
+     },
+     "has_changes": {
+      "type": "boolean",
+      "title": "Has Changes"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "name",
+     "visual",
+     "id",
+     "book_id",
+     "version",
+     "status",
+     "has_changes"
+    ],
+    "title": "HardwareItem"
+   },
+   "HardwareLink": {
+    "properties": {
+     "label": {
+      "type": "string",
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Label"
+     },
+     "url": {
+      "type": "string",
+      "maxLength": 2048,
+      "minLength": 1,
+      "title": "Url"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "label",
+     "url"
+    ],
+    "title": "HardwareLink"
+   },
+   "HardwareList": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/HardwareItem"
+      },
+      "type": "array",
+      "title": "Items"
+     }
+    },
+    "type": "object",
+    "required": [
+     "items"
+    ],
+    "title": "HardwareList"
+   },
+   "HardwarePart": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 150,
+      "minLength": 1,
+      "title": "Name"
+     },
+     "summary": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Summary",
+      "default": ""
+     },
+     "detail": {
+      "type": "string",
+      "maxLength": 10000,
+      "title": "Detail",
+      "default": ""
+     },
+     "x": {
+      "type": "number",
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Y"
+     },
+     "icon": {
+      "type": "string",
+      "enum": [
+       "usb",
+       "button",
+       "led",
+       "chip",
+       "antenna",
+       "pins",
+       "power",
+       "clock",
+       "sensor",
+       "other"
+      ],
+      "title": "Icon",
+      "default": "other"
+     },
+     "links": {
+      "items": {
+       "$ref": "#/components/schemas/HardwareLink"
+      },
+      "type": "array",
+      "maxItems": 30,
+      "title": "Links"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "name",
+     "x",
+     "y"
+    ],
+    "title": "HardwarePart"
+   },
+   "HardwareSpec": {
+    "properties": {
+     "label": {
+      "type": "string",
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Label"
+     },
+     "value": {
+      "type": "string",
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Value"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "label",
+     "value"
+    ],
+    "title": "HardwareSpec"
+   },
+   "HardwareUpdate": {
+    "properties": {
+     "expected_version": {
+      "type": "integer",
+      "minimum": 1.0,
+      "title": "Expected Version"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 150,
+      "minLength": 1,
+      "title": "Name"
+     },
+     "subtitle": {
+      "type": "string",
+      "maxLength": 200,
+      "title": "Subtitle",
+      "default": ""
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 20000,
+      "title": "Description",
+      "default": ""
+     },
+     "visual": {
+      "type": "string",
+      "enum": [
+       "esp32",
+       "pico",
+       "uno",
+       "image",
+       "glb"
+      ],
+      "title": "Visual"
+     },
+     "asset_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Asset Id"
+     },
+     "sort_order": {
+      "type": "integer",
+      "maximum": 2147483647.0,
+      "minimum": -2147483648.0,
+      "title": "Sort Order",
+      "default": 0
+     },
+     "parts": {
+      "items": {
+       "$ref": "#/components/schemas/HardwarePart"
+      },
+      "type": "array",
+      "maxItems": 6,
+      "title": "Parts"
+     },
+     "specs": {
+      "items": {
+       "$ref": "#/components/schemas/HardwareSpec"
+      },
+      "type": "array",
+      "maxItems": 50,
+      "title": "Specs"
+     },
+     "links": {
+      "items": {
+       "$ref": "#/components/schemas/HardwareLink"
+      },
+      "type": "array",
+      "maxItems": 30,
+      "title": "Links"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "expected_version",
+     "name",
+     "visual"
+    ],
+    "title": "HardwareUpdate"
+   },
+   "HardwareVersion": {
+    "properties": {
+     "expected_version": {
+      "type": "integer",
+      "minimum": 1.0,
+      "title": "Expected Version"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "expected_version"
+    ],
+    "title": "HardwareVersion"
+   },
    "HistoryItem": {
     "properties": {
      "role": {
@@ -7985,6 +8812,20 @@
      "sort_order": {
       "type": "integer",
       "title": "Sort Order"
+     },
+     "template": {
+      "type": "string",
+      "enum": [
+       "standard",
+       "hardware"
+      ],
+      "title": "Template",
+      "default": "standard"
+     },
+     "hardware_count": {
+      "type": "integer",
+      "title": "Hardware Count",
+      "default": 0
      },
      "chapters": {
       "items": {

@@ -61,6 +61,7 @@ class Course(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     slug: Mapped[str] = mapped_column(String(150), unique=True, nullable=False, index=True)
+    template: Mapped[str] = mapped_column(String(16), default="standard", server_default="standard", nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
     tags: Mapped[list[str]] = mapped_column(JSON, default=list, server_default=text("'[]'"), nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"), nullable=False)
@@ -69,6 +70,24 @@ class Course(Base):
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class Hardware(Base):
+    """One illustrated entry in a hardware book, with separate draft and public media grants."""
+
+    __tablename__ = "hardware"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    book_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), nullable=False, index=True)
+    draft: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    draft_asset_id: Mapped[str | None] = mapped_column(ForeignKey("assets.id"), index=True)
+    snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
+    published_asset_id: Mapped[str | None] = mapped_column(ForeignKey("assets.id"), index=True)
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    published_version: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=False)
+    deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
 
 class Chapter(Base):

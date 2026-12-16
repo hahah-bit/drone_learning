@@ -1,0 +1,371 @@
+{
+  "esp32": {
+    "name": "ESP32-S3-DevKitC-1",
+    "subtitle": "乐鑫 · v1.1 · WROOM-1",
+    "description": "从板上的两个 USB 口开始，沿着电路板找到按键、彩灯和无线模组。这里以带板载天线的 WROOM-1 版本为例。不同批次的灯脚和存储配置可能有差异，请按板号查表。",
+    "specs": [
+      {
+        "label": "处理器",
+        "value": "ESP32-S3 · 双核 Xtensa LX7"
+      },
+      {
+        "label": "无线连接",
+        "value": "2.4 GHz Wi-Fi、蓝牙 LE"
+      },
+      {
+        "label": "扩展接口",
+        "value": "J1、J3 两排，每排 22 个引脚"
+      },
+      {
+        "label": "板载彩灯",
+        "value": "GPIO38（v1.1）"
+      },
+      {
+        "label": "模组",
+        "value": "ESP32-S3-WROOM-1 · 板载天线"
+      }
+    ],
+    "links": [
+      {
+        "label": "乐鑫开发板指南",
+        "url": "https://docs.espressif.com/projects/esp-dev-kits/zh_CN/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html"
+      },
+      {
+        "label": "开发板常见问题",
+        "url": "https://docs.espressif.com/projects/esp-faq/en/latest/hardware-related/development-board.html"
+      }
+    ],
+    "parts": [
+      {
+        "icon": "usb",
+        "name": "双 USB 接口",
+        "summary": "一个通过串口桥连接电脑，另一个直连 ESP32-S3 的 USB 外设。",
+        "detail": "两个接口外形相同，用途却不同。先看接口旁的丝印。串口桥适合查看启动日志，原生 USB 口可用于开发 USB 设备。若只亮电源灯，先确认线缆支持数据传输。",
+        "x": 9,
+        "y": 54,
+        "links": [
+          {
+            "label": "接口说明",
+            "url": "https://docs.espressif.com/projects/esp-dev-kits/zh_CN/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html"
+          }
+        ]
+      },
+      {
+        "icon": "button",
+        "name": "BOOT 与 RST",
+        "summary": "RST 让程序重新启动。BOOT 用于选择启动方式。",
+        "detail": "按一下 RST，串口里会重新出现启动消息。BOOT 键与 GPIO0 相连，复位时芯片会读取这个引脚的状态。正常运行时，程序也可以读取这个按键。",
+        "x": 27,
+        "y": 65,
+        "links": [
+          {
+            "label": "启动方式",
+            "url": "https://docs.espressif.com/projects/esp-dev-kits/zh_CN/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html"
+          }
+        ]
+      },
+      {
+        "icon": "led",
+        "name": "RGB LED",
+        "summary": "这颗可编程彩灯能独立控制红、绿、蓝三个通道。",
+        "detail": "示例中的 v1.1 板将彩灯接在 GPIO38，初版则用 GPIO48。它与电源指示灯相互独立。尝试切换红、绿、蓝，观察哪个位置的灯随程序变化。",
+        "x": 40,
+        "y": 41,
+        "links": [
+          {
+            "label": "核对版本",
+            "url": "https://docs.espressif.com/projects/esp-faq/en/latest/hardware-related/development-board.html"
+          }
+        ]
+      },
+      {
+        "icon": "chip",
+        "name": "ESP32-S3 模组",
+        "summary": "银色屏蔽罩下集成了主控和存储器，负责运行程序与无线通信。",
+        "detail": "读屏蔽罩上的完整型号，可以区分模组系列和存储容量。开发板还提供供电、下载与扩展接口。对照原厂选型表时，先确认模组后缀。",
+        "x": 70,
+        "y": 36,
+        "links": [
+          {
+            "label": "模组选型",
+            "url": "https://docs.espressif.com/projects/esp-dev-kits/zh_CN/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html"
+          }
+        ]
+      },
+      {
+        "icon": "antenna",
+        "name": "PCB 天线",
+        "summary": "模组末端的曲折铜线承担 Wi-Fi 和蓝牙信号的收发。",
+        "detail": "WROOM-1 的天线直接做在电路板边缘。观察天线和金属罩的相对位置，再与使用外接天线的 WROOM-1U 对照，就能看出两种模组的布局区别。",
+        "x": 86,
+        "y": 32,
+        "links": [
+          {
+            "label": "模组图示",
+            "url": "https://docs.espressif.com/projects/esp-dev-kits/zh_CN/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html"
+          }
+        ]
+      },
+      {
+        "icon": "pins",
+        "name": "两侧排针",
+        "summary": "J1 和 J3 引出电源、地和可配置的 GPIO，方便连接外设。",
+        "detail": "按原理图中的 J1、J3 和脚位序号查表。排针上的位置编号与芯片的 GPIO 编号是两套编号。先定位 GND，再对照旁边的丝印，能避免把表格读反。",
+        "x": 61,
+        "y": 63,
+        "links": [
+          {
+            "label": "引脚表",
+            "url": "https://docs.espressif.com/projects/esp-dev-kits/zh_CN/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html"
+          }
+        ]
+      }
+    ]
+  },
+  "pico": {
+    "name": "Raspberry Pi Pico",
+    "subtitle": "树莓派 · 第一代 · RP2040",
+    "description": "这是第一代不带无线功能的 Pico。沿着 Micro USB 一侧寻找 BOOTSEL 和用户灯，再比较两侧的半孔焊盘与末端的三个调试焊盘。",
+    "specs": [
+      {
+        "label": "主控",
+        "value": "RP2040 · 双核 Arm Cortex-M0+"
+      },
+      {
+        "label": "时钟",
+        "value": "最高 133 MHz"
+      },
+      {
+        "label": "片上 SRAM",
+        "value": "264 kB"
+      },
+      {
+        "label": "板载闪存",
+        "value": "2 MB"
+      },
+      {
+        "label": "可用 GPIO",
+        "value": "26 路，其中 3 路可作 ADC 输入"
+      }
+    ],
+    "links": [
+      {
+        "label": "Pico 官方文档",
+        "url": "https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html"
+      },
+      {
+        "label": "Pico 数据手册",
+        "url": "https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf"
+      }
+    ],
+    "parts": [
+      {
+        "icon": "usb",
+        "name": "Micro USB",
+        "summary": "电脑通过这里供电、传入程序，也能与 Pico 交换数据。",
+        "detail": "原版 Pico 只有一个 Micro USB 接口。它连接到 RP2040 内部的 USB 控制器。电脑识别到的设备类型取决于当前运行的固件和启动方式。",
+        "x": 11,
+        "y": 63,
+        "links": [
+          {
+            "label": "USB 功能",
+            "url": "https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html"
+          }
+        ]
+      },
+      {
+        "icon": "button",
+        "name": "BOOTSEL 按键",
+        "summary": "按住它接通 USB，电脑会识别出名为 RPI-RP2 的盘符。",
+        "detail": "BOOTSEL 让主控进入内置的 USB 启动模式，可将适用的 UF2 文件拖入盘符。复制完成后开发板会自动重新启动，盘符随之消失。",
+        "x": 36,
+        "y": 65,
+        "links": [
+          {
+            "label": "UF2 入门",
+            "url": "https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html"
+          }
+        ]
+      },
+      {
+        "icon": "led",
+        "name": "用户指示灯",
+        "summary": "原版 Pico 的小绿灯接在 GP25，适合观察程序状态。",
+        "detail": "试着让 LED 在亮和灭之间间隔一秒，再把间隔改短，观察节奏变化。Pico W 的板载灯由无线芯片控制，示例里的 GP25 对应本页的非无线版。",
+        "x": 14,
+        "y": 77,
+        "links": [
+          {
+            "label": "型号差异",
+            "url": "https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html"
+          }
+        ]
+      },
+      {
+        "icon": "chip",
+        "name": "RP2040 主控",
+        "summary": "正中央的方形芯片运行程序，内置两个处理器核心。",
+        "detail": "主控负责计算和控制输入输出，程序保存在旁边的外置闪存中。其可编程 I/O 模块称作 PIO，可以为自定义接口处理有固定时序的信号。",
+        "x": 50,
+        "y": 48,
+        "links": [
+          {
+            "label": "芯片规格",
+            "url": "https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html"
+          }
+        ]
+      },
+      {
+        "icon": "pins",
+        "name": "SWD 调试口",
+        "summary": "板尾的三个焊盘让外部调试器能够访问主控。",
+        "detail": "从板尾可找到 SWDIO、GND 和 SWCLK。使用调试器时，可以设置断点，逐行观察程序执行，查看变量何时改变。",
+        "x": 88,
+        "y": 32,
+        "links": [
+          {
+            "label": "调试接口",
+            "url": "https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html"
+          }
+        ]
+      },
+      {
+        "icon": "pins",
+        "name": "半孔焊盘",
+        "summary": "两侧各有 20 个焊盘，分布着电源、地、控制和信号引脚。",
+        "detail": "板边半孔可以直接贴焊到另一块板上，也能加装排针。用引脚表找出 GP26、GP27 和 GP28，这三个位置还支持模拟输入。",
+        "x": 75,
+        "y": 61,
+        "links": [
+          {
+            "label": "引脚分布",
+            "url": "https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html"
+          }
+        ]
+      }
+    ]
+  },
+  "uno": {
+    "name": "Arduino UNO R3",
+    "subtitle": "Arduino · 直插版 · ATmega328P",
+    "description": "这款 UNO R3 采用可更换的直插式微控制器。沿着两侧黑色插座对照数字和模拟标记，了解一段程序如何读取传感器并控制指示灯。",
+    "specs": [
+      {
+        "label": "主控",
+        "value": "ATmega328P · 直插封装"
+      },
+      {
+        "label": "时钟",
+        "value": "16 MHz"
+      },
+      {
+        "label": "数字 I/O",
+        "value": "14 路，含 6 路 PWM 输出"
+      },
+      {
+        "label": "模拟输入",
+        "value": "6 路"
+      },
+      {
+        "label": "USB 接口",
+        "value": "Type-B"
+      }
+    ],
+    "links": [
+      {
+        "label": "Arduino UNO R3 官方资料",
+        "url": "https://docs.arduino.cc/hardware/uno-rev3/"
+      },
+      {
+        "label": "完整引脚图",
+        "url": "https://docs.arduino.cc/resources/pinouts/A000066-full-pinout.pdf"
+      }
+    ],
+    "parts": [
+      {
+        "icon": "button",
+        "name": "RESET 按键",
+        "summary": "按一下，开发板就会从头执行已上传的程序。",
+        "detail": "把启动消息放在 setup() 中。按下复位键后，串口监视器会再显示一次这条消息。复位只会重启程序，已上传的程序仍然保存在闪存中。",
+        "x": 15,
+        "y": 34,
+        "links": [
+          {
+            "label": "开发板说明",
+            "url": "https://docs.arduino.cc/hardware/uno-rev3/"
+          }
+        ]
+      },
+      {
+        "icon": "usb",
+        "name": "USB Type-B",
+        "summary": "方形插口连接电脑，负责程序上传与串口通信。",
+        "detail": "USB 口旁还有一个小芯片负责在 USB 和串口之间转换数据。打开串口监视器，观察收发数据时 RX、TX 指示灯的变化。",
+        "x": 12,
+        "y": 48,
+        "links": [
+          {
+            "label": "接口说明",
+            "url": "https://docs.arduino.cc/hardware/uno-rev3/"
+          }
+        ]
+      },
+      {
+        "icon": "power",
+        "name": "直流电源插座",
+        "summary": "圆形插座接外部直流电源，适合脱离电脑运行的项目。",
+        "detail": "把圆形插座与矩形 USB 口放在一起比较。两者都能为板子供电，只有 USB 能与电脑传输数据。使用外部电源前请按对应板号核对原厂电源规格。",
+        "x": 30,
+        "y": 80,
+        "links": [
+          {
+            "label": "电源规格",
+            "url": "https://docs.arduino.cc/hardware/uno-rev3/"
+          }
+        ]
+      },
+      {
+        "icon": "pins",
+        "name": "数字端口",
+        "summary": "D0 到 D13 共 14 路，带波浪号的端口支持 PWM 输出。",
+        "detail": "挑出标有波浪号的 3、5、6、9、10、11。PWM 通过改变每个周期内高电平所占的比例，让 LED 呈现不同亮度。",
+        "x": 56,
+        "y": 15,
+        "links": [
+          {
+            "label": "完整引脚图",
+            "url": "https://docs.arduino.cc/resources/pinouts/A000066-full-pinout.pdf"
+          }
+        ]
+      },
+      {
+        "icon": "chip",
+        "name": "ATmega328P",
+        "summary": "插座上的长条芯片执行程序，连接到数字和模拟端口。",
+        "detail": "这块板上有两颗处理分工不同的芯片。长条形的 ATmega328P 负责运行用户程序，USB 旁的芯片则负责串口转换。观察外壳的半圆缺口可以辨别引脚起点。",
+        "x": 65,
+        "y": 54,
+        "links": [
+          {
+            "label": "主控规格",
+            "url": "https://docs.arduino.cc/hardware/uno-rev3/"
+          }
+        ]
+      },
+      {
+        "icon": "pins",
+        "name": "模拟输入",
+        "summary": "A0 到 A5 用来读取随时间变化的模拟信号。",
+        "detail": "例如把旋钮位置的变化读成数字。程序读取 A0 后，可在串口绘图器中观察数值的变化趋势，再把读数映射到 LED 的亮度。",
+        "x": 83,
+        "y": 69,
+        "links": [
+          {
+            "label": "引脚对照",
+            "url": "https://docs.arduino.cc/hardware/uno-rev3/"
+          }
+        ]
+      }
+    ]
+  }
+}

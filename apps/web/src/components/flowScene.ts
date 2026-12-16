@@ -1,64 +1,19 @@
 import * as T from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { pcbStudy } from "./pcbStudy";
-
-function disposeTree(root: T.Object3D) {
-  const geometries = new Set<T.BufferGeometry>();
-  const materials = new Set<T.Material>();
-  const textures = new Set<T.Texture>();
-  root.traverse(obj => {
-    if (obj instanceof T.InstancedMesh) obj.dispose();
-    if (obj instanceof T.Mesh || obj instanceof T.Line || obj instanceof T.Points) {
-      geometries.add(obj.geometry);
-      for (const material of [obj.material].flat()) materials.add(material);
-    }
-  });
-  geometries.forEach(g => g.dispose());
-  materials.forEach(m => {
-    for (const value of Object.values(m)) if (value instanceof T.Texture) textures.add(value);
-    m.dispose();
-  });
-  textures.forEach(t => {
-    if (typeof ImageBitmap !== "undefined" && t.image instanceof ImageBitmap) t.image.close();
-    t.dispose();
-  });
-}
-
-async function loadGlb(src: string, signal: AbortSignal) {
-  const url = new URL(src, location.origin);
-  if (url.origin !== location.origin || !/^\/api\/v1\/public\/assets\/[\da-f-]{36}$/i.test(url.pathname)) throw Error();
-  const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
-  const res = await fetch(url, { signal, redirect: "error" });
-  if (!res.ok) throw Error();
-  const data = await res.arrayBuffer();
-  if (data.byteLength > 20 * 1024 * 1024 || new DataView(data).getUint32(0, true) !== 0x46546c67) throw Error();
-  const manager = new T.LoadingManager();
-  manager.setURLModifier(value => {
-    // GLTFLoader creates temporary blob URLs for embedded PNG/JPEG bufferViews.
-    if (!value.startsWith("blob:" + location.origin + "/")) throw Error();
-    return value;
-  });
-  const { scene } = await new GLTFLoader(manager).parseAsync(data, "");
-  const bounds = new T.Box3().setFromObject(scene, true);
-  const diameter = bounds.getSize(new T.Vector3()).length();
-  if (!Number.isFinite(diameter) || diameter <= 0 || signal.aborted) {
-    disposeTree(scene);
-    throw Error();
-  }
-  scene.position.sub(bounds.getCenter(new T.Vector3()));
-  const root = new T.Group();
-  root.add(scene);
-  root.scale.setScalar(6 / diameter);
-  root.rotation.x = Math.PI / 2; // GLB's up axis is Y. The inspection table faces +Z.
-  return root;
-}
+import { disposeTree, loadGlb } from "@drone/ui/model-assets";
 
 export type InspectionView = "front" | "top" | "layers";
 
 export async function inspectModel(canvas: HTMLCanvasElement, source: string, signal: AbortSignal) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const demo = source === "pcb" ? pcbStudy() : null;
-  const subject = demo?.board ?? await loadGlb(source, signal);
+  const asset = demo ? null : await loadGlb(source, signal);
+  if (asset) {
+    asset.root.scale.setScalar(6 / asset.diameter);
+    asset.root.rotation.x = Math.PI / 2;
+  }
+  const subject = demo?.board ?? asset!.root;
   const scene = new T.Scene();
   const pivot = new T.Group();
   pivot.add(subject);

@@ -67,16 +67,17 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         : <section className={"shelf " + shelfStyle} aria-label="书籍" key={"shelf-" + topic}>
           {shelf.map(({ book, number, docs }) => (
             <Link key={book.id} href={bookHref(book, undefined, topic)} className="volume" title={book.name}
-              aria-label={`查看《${book.name}》目录`}>
+              aria-label={`查看《${book.name}》${book.template === "hardware" ? "图鉴" : "目录"}`}>
               <BookCover number={number} book={book} />
               {(list || detailed) && <div className="volume-brief">
                 <h2>{book.name}</h2>
                 {book.description && <p>{book.description}</p>}
-                {!list && shelf.length === 1 && <p className="first-chapter">第 1 章 · {book.chapters[0]?.title}</p>}
+                {!list && shelf.length === 1 && book.chapters.length > 0 && <p className="first-chapter">第 1 章 · {book.chapters[0].title}</p>}
                 <div className="meta-tags">{book.tags.map(tag => <span className="meta-tag" key={tag}>{tag}</span>)}</div>
               </div>}
               <div className="volume-stats">
-                <span>{book.chapters.length} 章 · {docs.length} 篇</span>
+                {book.template === "hardware" ? <span>互动图鉴 · {book.hardware_count} 款</span>
+                  : <span>{book.chapters.length} 章 · {docs.length} 篇</span>}
                 <ArrowUpRight size={16} />
               </div>
             </Link>

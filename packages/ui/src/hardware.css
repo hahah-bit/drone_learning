@@ -1,0 +1,236 @@
+.atlas-board { container-type: inline-size; min-width: 0; width: 100% }
+
+
+.atlas-board {
+  --cyan: #00867f;
+  --fg: #152927;
+  --sub: #4f6563;
+  --edge: #cbd8d5;
+  --soft: #edf3f1;
+  --hw-shadow: 0 16px 21px -19px #122d2a80, 0 3px 5px -4px #1a383124, inset 0 1px white;
+}
+.at-sheet, .at-info-sheet {
+  border: 1px solid #c7d5d1;
+  border-radius: 19px;
+  color: var(--fg);
+  background: #f6f9f8;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.at-sheet {
+  display:block;
+  position: relative;
+  container-type: inline-size;
+  width: 100%;
+  margin: 0;
+  background: radial-gradient(ellipse at center, #fbfdfc 30%, #f4f8f6e6 90%),
+    linear-gradient(#6b98983b 1px, transparent 1px) center / 28px 28px,
+    linear-gradient(90deg,#6b98983b 1px, transparent 1px) center / 28px 28px, #ecf3f1;
+  box-shadow: 0 10px 26px -16px #283a3940, inset 0 1px 1px white;
+}
+.at-sheet:modal {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  max-width: none;
+  max-height: none;
+  height: 100dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+body:has(.at-sheet:modal,.at-info-sheet:modal) { overflow: hidden }
+.at-body { padding: clamp(16px,2.1cqw,36px) }
+.atlas-board button {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 5px; background: transparent; border: none; padding: 0; line-height: 1.45;
+  font-family: inherit; font-size: 13px; color: inherit; font-weight: 500;
+}
+.atlas-board button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px }
+.atlas-board button:disabled { opacity: .5 }
+.atlas-board button[hidden] { display:none }
+.at-header, .at-info-sheet header, .at-actions, .at-focus :is(header,footer) {
+  display:flex; align-items:center; justify-content:space-between; gap: 14px;
+}
+.at-header { margin-bottom: clamp(14px,1.6cqw,30px) }
+.at-header h2, .at-info-sheet h2 {
+  margin:0; font-family:inherit; font-size:clamp(24px,2.18cqw,36px); line-height:1.2;
+  letter-spacing:-.04em; font-weight: 700; color: #142825;
+}
+.at-header p { font-size: 13px; line-height:1.5; margin: 7px 0 0; color: var(--sub) }
+.at-actions { gap: 10px; flex-shrink: 0 }
+.atlas-board :is(.at-info,.at-screen) {
+  height: 38px; border-radius: 20px; padding: 0 16px; background: #fcfefd;
+  border: 1px solid var(--edge); box-shadow: var(--hw-shadow); transition: background .2s;
+}
+.atlas-board .at-screen { width: 38px; flex: none; padding: 0 }
+.atlas-board :is(.at-info,.at-screen):hover { background:#dff4f0 }
+.at-work {
+  --column: clamp(211px,21.2cqw,344px);
+  --gap:clamp(12px,1.7cqw,32px);
+  --height:clamp(480px, min(45cqw, calc(100svh - 315px)), 719px);
+  display:grid; position:relative; isolation:isolate;
+  grid-template-columns: var(--column) minmax(0,1fr) var(--column);
+  min-height:var(--height); scroll-margin-top: calc(var(--header-h, 16px) + 5px);
+}
+.at-sheet:modal .at-work { --height:max(470px,calc(100dvh - 164px)) }
+.at-wing { display:flex; flex-direction:column; justify-content:space-evenly; gap:var(--gap); min-width:0; z-index:3 }
+.at-wing > * { flex:1; max-height:clamp(175px,16cqw,240px) }
+.atlas-board .at-note, .at-focus {
+  background: linear-gradient(145deg,#fbfdfc,#f5f9f7); border:1px solid var(--edge);
+  border-radius:14px; padding:clamp(12px,1.02cqw,20px);
+  display:flex; flex-direction:column; align-items:stretch; text-align:left; min-width:0;
+  gap:clamp(6px,.62cqw,12px); box-shadow:var(--hw-shadow);
+  transition:border-color .22s, box-shadow .22s, background .22s;
+}
+.atlas-board .at-note[aria-pressed=true], .atlas-board .at-note:hover, .at-focus {
+  border-color: #209e94; box-shadow: 0 10px 25px -14px #1d817969, inset 0 0 0 1px #54bbac40;
+  background:#fff;
+}
+.at-title { display:flex; align-items:center; gap:clamp(6px,.65cqw,11px); line-height:1.4; min-width:0 }
+.at-title strong { font-weight:680; font-size:clamp(14px,1.15cqw,19px); letter-spacing:-.02em; line-height:1.38 }
+.at-note strong, .at-summary, .at-more {
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;
+}
+.at-title b, .atlas-board .at-badge {
+  display:grid; place-content:center; color:white; background:var(--cyan); font:bold 12px/1.1 ui-monospace,monospace;
+  width:21px; height:21px; border-radius:50%; flex:none;
+}
+.hw-icon { width:clamp(39px,3.7cqw,60px); flex:none; background:#eaf0ed; border-radius:12px; padding:2px; aspect-ratio:1 }
+.at-summary { font-size:clamp(13px,1.03cqw,16px); color:var(--sub); line-height:1.58; font-weight:400; -webkit-line-clamp:3 }
+.at-more {
+  display:flex; align-items:center; gap:4px; width:fit-content; max-width:100%;
+  font-size:12px; color:#395e59; white-space:nowrap;
+}
+.at-more svg { color: var(--cyan); flex:none }
+.at-guides { position:absolute; width:100%; height:100%; inset:0; z-index:1; pointer-events:none }
+.at-guides path { fill:none; stroke:#179e97; stroke-width:1.45; stroke-dasharray:4 5; opacity:.76 }
+.at-guides .at-current { stroke:#00857e; stroke-width:2; opacity:1; animation: at-dash .85s linear infinite }
+@keyframes at-dash { to { stroke-dashoffset:-18 } }
+.at-focus { max-height: none; position:absolute; inset-block:0; width:var(--column); gap:17px;
+  padding:clamp(16px,1.4cqw,24px); animation: at-fade .2s ease-out; min-height:0; overflow:auto }
+.at-focus .at-title { flex-wrap:wrap }
+.at-left .at-focus { left:0 }
+.at-right .at-focus { right:0 }
+.at-focus .at-title strong { flex:1; font-size:clamp(17px,1.42cqw,24px) }
+.at-focus :is(header,footer) { font-size:12px; color:var(--sub); line-height:2 }
+.at-focus button { color:#00786f }
+.at-focus button:hover { text-decoration:underline }
+.at-copy { flex:1; overflow:auto; min-height:96px; padding-right:2px; scrollbar-width:thin }
+.at-copy p, .at-info-sheet p { color:var(--sub); font-size:clamp(14px,1.12cqw,17px); line-height:1.83; margin:0 0 14px; white-space:pre-wrap }
+.at-copy p:first-child { color:var(--fg); font-weight:540 }
+.at-focus footer { padding-top:14px; border-top:1px solid var(--edge) }
+.at-sources { display:flex; gap:8px; flex-wrap:wrap }
+.at-sources a { display:inline-flex; align-items:center; gap:5px; padding:6px 11px; color:#0b746d;
+  border:1px solid var(--edge); border-radius:14px; font-size:13px; line-height:1.6; background:#f5faf8 }
+.at-sources svg { flex:none }
+.at-view { position:relative; display:flex; flex-direction:column; align-items:center; min-width:0; z-index:auto }
+.at-view::before {
+  content:""; position:absolute; inset:14% 6% 15%; border-radius:50%; transform:rotate(-26deg);
+  background:radial-gradient(ellipse, #deece885 5%, #c3dbd636 54%, transparent 54.7%, transparent 63%, #128d8024 63.2%, transparent 63.7%, transparent 69%, #128d8024 69.2%, transparent 69.6%);
+  pointer-events:none;
+}
+.at-tips { display:flex; align-items:center; gap:7px; color:#59706c; font-size:12px; line-height:1.6; z-index:2; margin-bottom:6px }
+.at-viewport { position:relative; flex:1; width:100%; user-select:none; touch-action:none;
+  cursor: grab; display:grid; place-items:center; -webkit-user-select:none; overflow:clip; overflow-clip-margin: 2px }
+.at-viewport:active { cursor:grabbing }
+.at-viewport[data-image=true] { cursor:default }
+.at-viewport[data-place=true] { cursor:crosshair; touch-action:auto }
+.at-viewport[data-place=true] .at-badge { pointer-events:none }
+.at-viewport canvas, .at-viewport img { position:absolute; display:block; -webkit-user-drag:none }
+.at-viewport canvas { width:100%; height:100%; filter:drop-shadow(0 18px 13px #142b2835); outline-offset:-3px }
+.at-viewport img { max-width:95%; max-height:95%; width:auto; height:auto; border-radius:5px; pointer-events:none }
+.atlas-board .at-badge {
+  position:absolute; z-index:2; transform:translate(-50%,-50%); box-shadow:0 0 0 4px #00888345,0 4px 8px #06282649;
+  border:2px solid #fff; width:26px; height:26px; transition:box-shadow .18s,background .18s;
+}
+.atlas-board .at-badge:is(:hover,[aria-pressed=true]) { z-index:3; color:#103732; background:#acffde;
+  box-shadow:0 0 0 5px #007c73a8,0 0 0 13px #58e2cb4d }
+.at-wait { z-index:1; font-size:14px; line-height:1.7; color:var(--sub); max-width:28ch; padding:20px; text-align:center }
+.at-tools {
+  display:flex; align-items:center; margin-top:10px; gap:3px; border-radius:40px; padding:5px;
+  border:1px solid #c7d7d3; background:#fcfffd; z-index:2;
+  box-shadow:0 10px 19px -9px #12353151,0 2px 4px #12353115,inset 0 1px white;
+}
+.at-tools button { min-width:35px; height:35px; padding:0 9px; border-radius:30px }
+.at-tools button:last-child { padding-right:13px }
+.at-tools button:hover { background:var(--soft) }
+.at-tools button[aria-pressed=true] { background:var(--cyan); color:white }
+.at-tools svg { height:16px; width:16px }
+.at-tools i { height:16px; margin:0 4px; border-left:1px solid var(--edge) }
+.at-info-sheet { max-width:min(92vw,560px); max-height:85dvh; margin:auto; box-shadow:0 20px 90px #1b272946 }
+.at-info-sheet[open] { animation:at-fade .2s ease-out }
+.at-info-sheet::backdrop { background:#13242163; backdrop-filter:blur(7px) }
+.at-info-sheet article { padding:clamp(18px,3vw,32px) }
+.at-info-sheet header { margin:0 0 18px }
+.at-info-sheet h2 { font-size:23px }
+.at-info-sheet dl { display:grid; margin:18px 0 24px }
+.at-info-sheet dl div { display:grid; grid-template-columns:35% auto; padding:12px 0; border-top:1px solid var(--edge); font-size:14px; gap:10px; line-height:1.6 }
+.at-info-sheet dt { color:var(--sub) }
+.at-info-sheet dd { margin:0; font-weight:560 }
+@keyframes at-fade { from { opacity:0; translate:0 5px } }
+@media (max-height: 810px) {
+  @container (min-width: 896px) {
+    .at-body { padding-block:16px }
+    .at-header { margin-bottom:14px }
+    .at-header p { margin-top:4px }
+    .at-work { --height:clamp(415px,calc(100svh - 282px),533px); --gap:13px }
+    .at-note .hw-icon { width:38px }
+    .atlas-board .at-note { gap:5px; padding:11px 13px }
+    .at-summary { font-size:13px; line-height:1.48 }
+    .at-sheet:not(:modal) .at-view { min-height:415px }
+  }
+}
+@container (max-width: 895px) {
+  .at-body { padding:clamp(10px,2.4cqw,20px) }
+  .at-work { grid-template-columns:1fr 1fr; gap:10px; min-height:auto }
+  .at-header { align-items:flex-start; gap:8px; margin-bottom:12px }
+  .at-header h2 { font-size:clamp(16px,4cqw,24px) }
+  .at-header p { font-size:12px }
+  .at-actions { gap:6px }
+  .atlas-board :is(.at-info,.at-screen) { height:32px; font-size:12px; padding:0 9px }
+  .at-actions .at-screen { width:32px; padding:0 }
+  .at-view { grid-area:1/1/2/-1; height:clamp(279px,77cqw,465px); margin-bottom:7px }
+  .at-sheet:modal .at-view { height:clamp(300px,50dvh,610px) }
+  .at-guides { display:none }
+  .at-wing { display:contents }
+  .at-wing[data-focus=true] { display:flex; grid-column:1/-1 }
+  .at-work[data-selected=true] .at-wing[data-focus=false] { display:none }
+  .at-focus { position:relative; width:auto; gap:12px }
+  .at-copy { min-height:auto }
+  .at-copy p { font-size:14px }
+  .at-tips { font-size:11px }
+  .atlas-board .at-note { padding:10px; gap:7px; max-height:none; justify-content:flex-start }
+  .at-summary { font-size:12px; -webkit-line-clamp:3 }
+  .at-more { display:none }
+  .at-tools { gap:1px; margin-top:5px; padding:3px }
+  .at-tools button { min-width:31px; height:33px; padding:0 7px; font-size:12px }
+  .at-tools i { margin:0 2px }
+  .atlas-board .at-badge { width:23px; height:23px; font-size:11px }
+  .at-title strong { font-size:13px }
+  .at-title b { width:18px; height:18px; font-size:11px }
+}
+@container (max-width: 470px) {
+  .at-header { flex-wrap:wrap; position:relative; padding:3px 0 }
+  .at-header > div:first-child { padding-right:36px }
+  .at-actions .at-screen { position:absolute; right:0; top:0 }
+  .at-header p { font-size:11px; padding-right:46px }
+  .at-header .at-info { position:absolute; bottom:1px; right:0; border:0; background:none; box-shadow:none; padding:0; height:auto; color:var(--cyan) }
+  .at-header:has(.at-info):not(:has(p)) { padding-bottom:24px }
+  .at-work { gap:7px }
+  .at-note .at-title { display:grid; grid-template-columns: auto minmax(0,1fr) }
+  .at-note .hw-icon { grid-column:1/-1; width:32px; border-radius:8px }
+  .at-title strong { font-size:12px }
+  .at-note .at-summary { font-size:12px }
+}
+@container (max-width: 284px) {
+  .at-tools button { min-width:27px; padding:0 5px }
+  .at-tools i { margin:0 1px }
+  .at-work { grid-template-columns:1fr }
+  .at-note .at-title { display:flex }
+  .at-tips { font-size:10px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .atlas-board * { animation:none !important; transition:none !important }
+}

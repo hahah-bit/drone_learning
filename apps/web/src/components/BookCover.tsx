@@ -17,6 +17,19 @@ function CoverPrint({ style }: { style: number }) {
   const accent = "var(--ink)";
   const paper = "var(--paper)";
   switch (style) {
+    case 5:
+      return <g transform="translate(108 80) rotate(-28)">
+        <rect x="-79" y="-38" width="158" height="76" rx="6" />
+        {series(19).map(i => <g key={i}>
+          <circle cx={-68 + i * 7.5} cy="-31" r="1.9" fill={accent} />
+          <circle cx={-68 + i * 7.5} cy="31" r="1.9" fill={accent} />
+        </g>)}
+        <path d="M-84 -21h24v15h-24zM-84 6h24v15h-24zM-60 -14h14l11 10h34M-60 14h14l11-10h34" fill={paper} />
+        <rect x="8" y="-22" width="46" height="44" rx="2" fill={accent} />
+        <path d="M61 -21h10v5H61v6h10v6H61v6h10v6H61v6h10v6H61" />
+        <rect x="-37" y="-10" width="22" height="22" transform="rotate(45 -26 1)" fill={paper} />
+        {series(6).map(i => <path d={`M${11+i*8} -26v52`} key={i} stroke={accent} />)}
+      </g>;
     case 0:
       return <>
         {series(26).map(i => <ellipse key={i} cx="100" cy="80" rx="38" ry="73" transform={`rotate(${i * 7} 115 80)`} />)}
@@ -65,7 +78,7 @@ function CoverPrint({ style }: { style: number }) {
 }
 
 export function BookCover({ book, number }: { book: Book; number: number }) {
-  const style = editionFor(book.slug);
+  const style = book.template === "hardware" ? 5 : editionFor(book.slug);
   return <div className={`book-cover cover-${style}`}>
     <div className="book-face">
       <div className="imprint" aria-hidden="true">

@@ -7,10 +7,16 @@
   "exports": {
     ".": "./src/index.ts",
     "./styles.css": "./src/styles.css",
+    "./hardware-view": "./src/HardwareView.tsx",
+    "./part-art": "./src/PartArt.tsx",
+    "./model-assets": "./src/modelAssets.ts",
+    "./use-expanded-sheet": "./src/useExpandedSheet.ts",
     "./flow-art": "./src/FlowArt.tsx",
     "./pcb-photo.jpg": "./src/pcb-photo.jpg"
   },
   "peerDependencies": {
-    "react": "^19.0.0"
+    "react": "^19.0.0",
+    "lucide-react": "1.91.0",
+    "three": "^0.187.0"
   }
 }

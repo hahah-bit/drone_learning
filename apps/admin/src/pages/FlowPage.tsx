@@ -14,6 +14,7 @@ import pcbPhoto from "@drone/ui/pcb-photo.jpg";
 import { renderMarkdown } from "@drone/content-renderer";
 import { AlertBanner, EmptyState, ErrorState, ExpandableField, LoadingState, PageHeader, StatusBadge } from "../components";
 import { formatDateTime, getErrorMessage } from "../lib/utils";
+import { useEditorGuard } from "../lib/useEditorGuard";
 import { usePublishedPages } from "./BookChapterPicker";
 import "./flow.css";
 
@@ -349,24 +350,7 @@ function FlowEditor({ initial, nextOrder, refresh }: {
   const section = data.sections[index];
   const full = data.sections.length >= 100;
 
-  useEffect(() => {
-    if (!dirty && !busy) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = true; };
-    const check = (e: MouseEvent) => {
-      if (!(e.target instanceof Element) || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-      const link = e.target.closest("a");
-      if (link && !link.target && (busy || !confirm("还有未保存的修改，确定离开吗？"))) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-    window.addEventListener("beforeunload", warn);
-    document.addEventListener("click", check, true);
-    return () => {
-      window.removeEventListener("beforeunload", warn);
-      document.removeEventListener("click", check, true);
-    };
-  }, [dirty, busy]);
+  useEditorGuard(dirty, !!busy);
 
   function update(patch: Partial<FlowContent>) {
     setData(prev => ({ ...prev, ...patch }));

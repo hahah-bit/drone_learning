@@ -1,0 +1,48 @@
+.hw-book { min-width:0; padding:4px 0 20px }
+.hw-book > header, .hw-crumb, .hw-crumb a, .hw-strip, .hw-pager, .hw-pager button, .hw-strip button, .hw-book > footer {
+  display:flex; align-items:center;
+}
+.hw-book > header { justify-content:space-between; gap:24px; margin:0 1px 18px }
+.hw-crumb { gap:15px; min-width:0; flex-shrink:0; max-width:32% }
+.hw-crumb a { gap:7px; color:var(--muted); font-size:13px; flex:none }
+.hw-crumb i { background:#2a403a3d; width:1px; height:15px; transform:rotate(15deg); flex:none }
+.hw-crumb h1 { font-size:20px; margin:0; font-weight:650; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.hw-strip, .hw-track { overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none }
+.hw-strip { position:relative; gap:6px; padding:5px; background:#252d3610; box-shadow:inset 0 2px 4px #1023280d,0 1px #fff;
+  border-radius:17px; min-width:0 }
+.hw-strip button { display:block; max-width:min(250px,75%); white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
+  background:none; font-size:13px; font-weight:510; border:0; border-radius:13px; flex:none;
+  line-height:20px; height:34px; color:#4c5658; padding:0 15px; transition:background .15s }
+.hw-strip button span { font:11px ui-monospace,monospace; margin-right:8px; color:#58706c }
+.hw-strip button:hover { background:#ffffff80 }
+.hw-strip button[aria-pressed=true] { background:#fcfefd; color:#152826; box-shadow:0 5px 9px -4px #182c3033; font-weight:640 }
+.hw-strip button[aria-pressed=true] span { color:#007972 }
+.hw-pager { flex:none; gap:7px }
+.hw-pager span { font:13px ui-monospace,monospace; margin-right:7px; color:#4f5e5f }
+.hw-pager button { justify-content:center; background:#f8f9fb; width:35px; height:35px; border-radius:50%;
+  border:1px solid #10202011; box-shadow:0 3px 5px #0e283116 }
+.hw-pager button:hover { background:#fff }
+.hw-pager button:disabled { opacity:.45 }
+.hw-track { display:flex; scroll-snap-type:x mandatory; border-radius:19px }
+.hw-track .at-header { user-select:none }
+.hw-slide { width:100%; flex:none; scroll-snap-align:start; min-width:0; position:relative }
+.hw-other { position:absolute; inset:0; display:grid; place-content:center; text-align:center; background:#f5f9f7;
+  border-radius:19px; color:#517570; font-weight:650; font-size:clamp(18px,2vw,28px); overflow-wrap:anywhere }
+.hw-book > footer { justify-content:space-between; gap:10px; padding:13px 4px 0; color:#586462; font-size:12px; line-height:1.6 }
+.hw-book > footer span:last-child { text-align:right }
+@media(max-width:1060px) {
+  .hw-book > header { gap:12px; margin-bottom:12px }
+  .hw-strip button { padding:0 10px }
+  .hw-crumb { gap:10px }
+  .hw-pager span { display:none }
+}
+@media(max-width:895px) {
+  .hw-book > header { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px }
+  .hw-strip { grid-row:2; grid-column:1/-1; justify-self:stretch }
+  .hw-crumb { max-width:100% }
+  .hw-crumb h1 { font-size:17px }
+  .hw-pager button { width:31px; height:31px }
+  .hw-pager span { display:inline }
+  .hw-strip button { font-size:12px; height:30px }
+  .hw-book > footer { flex-wrap:wrap; font-size:11px }
+}

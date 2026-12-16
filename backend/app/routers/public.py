@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
 from app.deps import get_db
-from app.models import Chapter, Document, DocumentRevision, Resource, SiteSetting
+from app.models import Chapter, Document, DocumentRevision, Hardware, Resource, SiteSetting
 from app.schemas import (
     DocumentType,
     IssueStatus,
@@ -125,6 +125,12 @@ def get_navigation(db: Session = Depends(get_db)) -> PublicNavigationResponse:
             children=child_nodes,
         )
 
+    hardware_books = [c.id for c in visible_courses.values() if c.template == "hardware"]
+    hardware_counts = dict(db.execute(
+        select(Hardware.book_id, func.count()).where(
+            Hardware.book_id.in_(hardware_books), Hardware.published_version.is_not(None), Hardware.deleted_at.is_(None),
+        ).group_by(Hardware.book_id)
+    ).all()) if hardware_books else {}
     course_items: list[PublicNavCourse] = []
     for course in sorted(visible_courses.values(), key=lambda c: (c.sort_order, c.created_at, c.id)):
         root_nodes: list[PublicNavChapter] = []
@@ -132,7 +138,8 @@ def get_navigation(db: Session = Depends(get_db)) -> PublicNavigationResponse:
             built = _build_node(root_ch)
             if built is not None:
                 root_nodes.append(built)
-        if not root_nodes:
+        hardware_count = hardware_counts.get(course.id, 0)
+        if not root_nodes and not hardware_count:
             continue
         course_items.append(
             PublicNavCourse(
@@ -142,6 +149,8 @@ def get_navigation(db: Session = Depends(get_db)) -> PublicNavigationResponse:
                 description=course.description,
                 tags=course.tags,
                 sort_order=course.sort_order,
+                template=course.template,
+                hardware_count=hardware_count,
                 chapters=root_nodes,
             )
         )

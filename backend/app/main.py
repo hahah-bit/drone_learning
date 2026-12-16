@@ -15,7 +15,9 @@ from app.core.config import Settings, get_settings
 from app.core.db import SessionLocal, engine as default_engine, make_session_factory
 from app.core.errors import ApiError, error_payload
 from app.deps import get_db
-from app.routers import admin_boards, admin_content, admin_media, admin_misc, admin_resources, admin_sag2, auth, flows, public
+from app.routers import (
+    admin_boards, admin_content, admin_media, admin_misc, admin_resources, admin_sag2, auth, flows, hardware, public,
+)
 
 
 def _get_request_id(request: Request) -> str:
@@ -147,6 +149,7 @@ def create_app(
     app.include_router(admin_resources.router)
     app.include_router(admin_sag2.router)
     app.include_router(flows.router)
+    app.include_router(hardware.router)
 
     return app
 

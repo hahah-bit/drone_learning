@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Box, Hand, Layers, Minus, Plus, RotateCcw, Scan } from "lucide-react";
+import { Box, Hand, Layers, Maximize2, Minimize2, Minus, Plus, RotateCcw, Scan } from "lucide-react";
 import { FlowArt } from "@drone/ui/flow-art";
+import { useExpandedSheet } from "@drone/ui/use-expanded-sheet";
 import type { InspectionView, inspectModel } from "./flowScene";
 import styles from "./FlowModel.module.css";
 
@@ -121,7 +122,7 @@ function ModelViewer({ model, poster }: Props) {
 }
 
 export function FlowModel(props: Props) {
-  const frame = useRef<HTMLDivElement>(null);
+  const { ref: frame, toggle, onCancel, expanded } = useExpandedSheet();
   const [near, setNear] = useState(false);
   useEffect(() => {
     // Long articles may have many models. Only keep nearby GPU contexts alive.
@@ -130,9 +131,13 @@ export function FlowModel(props: Props) {
     return () => observer.disconnect();
   }, []);
   return (
-    <div className={styles.table} role="group" ref={frame}
+    <dialog open className={styles.table} ref={frame} onCancel={onCancel}
       aria-label={props.model === "pcb" ? "PCB 元器件外观示意" : "三维模型查看器"}>
-      {near && <ModelViewer key={props.model} {...props} />}
-    </div>
+      {(near || expanded) && <ModelViewer key={props.model} {...props} />}
+      <button type="button" className={styles.expand} onClick={toggle}
+        aria-label={expanded ? "退出全屏" : "全屏查看模型"} title={expanded ? "退出全屏" : "全屏查看模型"}>
+        {expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+      </button>
+    </dialog>
   );
 }

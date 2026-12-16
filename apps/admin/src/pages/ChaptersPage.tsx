@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { lazy, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowUpRight, BookOpen, ChevronRight, Eye, EyeOff, FilePlus2,
-  FolderOpen, ListTree, Pencil, Plus, Search, Trash2,
+  Cpu, FolderOpen, ListTree, Pencil, Plus, Search, Trash2,
 } from "lucide-react";
 import { api, apiJson, ApiError } from "@drone/api-client";
 import { AlertBanner, EmptyState, ErrorState, ExpandableField, LoadingState, Modal, PageHeader, StatusBadge } from "../components";
@@ -11,6 +11,7 @@ import { formatDateTime, getErrorMessage } from "../lib/utils";
 import { bookTree, type Book, type Chapter, useLibrary } from "./BookChapterPicker";
 import "./library.css";
 
+const HardwareBook = lazy(() => import("./HardwareBook"));
 type Editor = { kind: "book"; target?: Book } | { kind: "chapter"; target?: Chapter; parent?: string };
 const booksUrl = "/api/v1/admin/books";
 const chaptersUrl = "/api/v1/admin/chapters";
@@ -24,6 +25,22 @@ function BookFields({ book, topics, topic }: { book?: Book; topics: string[]; to
   const chosen = parseTopics(tags);
   return (
     <>
+      {!book && <div className="form-group">
+        <span className="form-label">书籍模板</span>
+        <div role="radiogroup" aria-label="书籍模板" className="library-templates">
+          <label>
+            <input name="template" type="radio" value="standard" defaultChecked />
+            <BookOpen size={20} /><strong>章节书</strong>
+            <small>按章节编写教程、笔记和问题</small>
+          </label>
+          <label>
+            <input name="template" type="radio" value="hardware" />
+            <Cpu size={20} /><strong>硬件图鉴</strong>
+            <small>自定义模板，支持模型和部件标注</small>
+          </label>
+        </div>
+        <small className="form-hint">创建后无法更换模板。</small>
+      </div>}
       <label className="form-group">
         <span className="form-label">书名 *</span>
         <ExpandableField id="book-name" name="name" required maxLength={150} defaultValue={book?.name}
@@ -112,7 +129,7 @@ export function ChaptersPage() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [feedback, setFeedback] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
-  const { books, chapters, loading, error, retry } = useLibrary();
+  const { books, chapters, loading, error, retry } = useLibrary({ includeTemplates: true });
   const cache = useQueryClient();
   const bookId = params.get("book");
   const topic = params.get("topic") || "";
@@ -147,7 +164,7 @@ export function ChaptersPage() {
         cache.invalidateQueries({ queryKey: ["admin", name] })));
     } catch (err) {
       const notEmpty = err instanceof ApiError && ["CHAPTER_NOT_EMPTY", "BOOK_NOT_EMPTY"].includes(err.code);
-      setFeedback({ kind: "error", text: notEmpty ? "请先移走下属章节和文档，再删除此项。" : getErrorMessage(err, "目录更新失败，请刷新后重试") });
+      setFeedback({ kind: "error", text: notEmpty ? "请先清空下属的章节、文档或硬件，再删除此项。" : getErrorMessage(err, "目录更新失败，请刷新后重试") });
       if (err instanceof ApiError && err.status === 409) await retry();
     } finally {
       setSaving(false);
@@ -171,6 +188,7 @@ export function ChaptersPage() {
       void update(async () => {
         const saved = await apiJson<Book>(target ? booksUrl + "/" + target.id : booksUrl, method, {
           ...shared, name, tags, description: String(form.get("description")).trim(), expected_version: target?.version,
+          template: target ? undefined : form.get("template"),
         });
         if (!target) {
           setQuery("");
@@ -178,7 +196,8 @@ export function ChaptersPage() {
         } else if (topic && target.tags.includes(topic) && !tags.includes(topic)) {
           setParams(bookId ? { book: bookId } : {}, { replace: true });
         }
-        setFeedback({ kind: "success", text: target ? "书籍已更新" : "书籍已创建，可以添加第一个章节了。" });
+        setFeedback({ kind: "success", text: target ? "书籍已更新" :
+          saved.template === "hardware" ? "图鉴已创建，发布第一款硬件后就能在书架看到它。" : "书籍已创建，可以添加第一个章节了。" });
       });
     } else {
       const title = String(form.get("title")).trim();
@@ -198,7 +217,7 @@ export function ChaptersPage() {
   function deleteItem(item: Book | Chapter) {
     const isBook = "name" in item;
     const title = isBook ? item.name : item.title;
-    if (!window.confirm("确认删除「" + title + "」？只能删除没有下属章节和文档的空目录。")) return;
+    if (!window.confirm("确认删除「" + title + "」？只能删除空书或空章节。")) return;
     void update(async () => {
       await api((isBook ? booksUrl : chaptersUrl) + "/" + item.id, { method: "DELETE" });
       if (isBook) setParams({}, { replace: true });
@@ -217,6 +236,10 @@ export function ChaptersPage() {
   const modalTitle = editor?.kind === "book"
     ? (editor.target ? "编辑书籍" : "新建书籍") : (editor?.target ? "编辑章节" : "新增章节");
   const editedBook = editor?.kind === "book" ? editor.target : undefined;
+  const hardware = book?.template === "hardware";
+  if (book && hardware && params.get("hardware")) {
+    return <div className="library"><HardwareBook key={book.id} book={book} /></div>;
+  }
 
   return (
     <div className="library">
@@ -225,14 +248,16 @@ export function ChaptersPage() {
           <Link className="library-back" to={route()} onClick={() => open(null)}><ArrowLeft size={15} /> 返回书架</Link>
           <PageHeader title={book.name} subtitle={book.description || undefined} actions={
             <>
-              {book.visible && <a className="btn btn-sm" target="_blank" rel="noreferrer"
+              {book.visible && !hardware && <a className="btn btn-sm" target="_blank" rel="noreferrer"
                 href={publicRoot + "/tutorials?book=" + encodeURIComponent(book.slug)}>展示页 <ArrowUpRight size={14} /></a>}
               <button type="button" className="btn btn-sm" disabled={saving} onClick={() => open({ kind: "book", target: book })}>
                 <Pencil size={14} /> 编辑书籍
               </button>
-              <button type="button" className="btn btn-primary btn-sm" disabled={saving} onClick={() => open({ kind: "chapter" })}>
+              {hardware ? <Link className="btn btn-primary btn-sm" to={route(book.id) + "&hardware=new"} onClick={() => open(null)}>
+                <Plus size={14} /> 新增硬件
+              </Link> : <button type="button" className="btn btn-primary btn-sm" disabled={saving} onClick={() => open({ kind: "chapter" })}>
                 <Plus size={14} /> 新增章节
-              </button>
+              </button>}
             </>
           } />
           {!editor && banner}
@@ -240,7 +265,7 @@ export function ChaptersPage() {
             {!book.visible && <StatusBadge tone="warn">整本已隐藏</StatusBadge>}
             {book.tags.map(tag => <Link key={tag} to={route(undefined, tag)} onClick={() => setQuery("")}>{tag}</Link>)}
           </div>
-          <section className="panel library-index">
+          {hardware ? <HardwareBook key={book.id} book={book} /> : <section className="panel library-index">
             <header>
               <h2><ListTree size={18} /> 章节目录 <span>{tree.length}</span></h2>
               <Link to={"/content?book=" + book.id}>全书内容 <ChevronRight size={15} /></Link>
@@ -288,7 +313,7 @@ export function ChaptersPage() {
                 </div>
               );
             })}
-          </section>
+          </section>}
         </>
       ) : (
         <>
@@ -317,10 +342,12 @@ export function ChaptersPage() {
             {results.map(item => (
               <article key={item.id} className="panel library-card">
                 <Link to={route(item.id)} className="library-cover" onClick={() => open(null)}>
-                  <span className="library-spine" aria-hidden><BookOpen size={20} strokeWidth={1.45} /></span>
+                  <span className="library-spine" aria-hidden>{item.template === "hardware"
+                    ? <Cpu size={20} strokeWidth={1.45} /> : <BookOpen size={20} strokeWidth={1.45} />}</span>
                   <div>
                     <h2>{item.name}</h2>
-                    <small>{item.chapter_count} 个章节 · {item.visible ? "公开" : "已隐藏"}</small>
+                    <small>{item.template === "hardware" ? "硬件图鉴 · " + item.hardware_count + " 款" :
+                      item.chapter_count + " 个章节"} · {item.visible ? "公开" : "已隐藏"}</small>
                   </div>
                 </Link>
                 {item.description && <p>{item.description}</p>}
@@ -329,7 +356,9 @@ export function ChaptersPage() {
                     onClick={() => setParams(topic === tag ? {} : { topic: tag })}>{tag}</button>)}
                 </div>
                 <footer>
-                  <Link to={route(item.id)} onClick={() => open(null)}>章节目录 <ChevronRight size={15} /></Link>
+                  <Link to={route(item.id)} onClick={() => open(null)}>
+                    {item.template === "hardware" ? "管理硬件" : "章节目录"} <ChevronRight size={15} />
+                  </Link>
                   <button type="button" className="btn btn-sm btn-ghost" onClick={() => open({ kind: "book", target: item })}
                     aria-label={"编辑书籍「" + item.name + "」"}><Pencil size={14} /> 编辑</button>
                 </footer>
@@ -345,7 +374,7 @@ export function ChaptersPage() {
             <fieldset className="library-fields" disabled={saving}>
               {editor.kind === "book" ? (
                 <BookFields book={editor.target} topics={topics} topic={topic} />
-              ) : book && <ChapterFields book={book} books={books} chapters={chapters} editor={editor} />}
+              ) : book && <ChapterFields book={book} books={books.filter(b => b.template !== "hardware")} chapters={chapters} editor={editor} />}
               <div className="form-row">
                 <label className="form-group">
                   <span className="form-label">排序值（越小越靠前）</span>
@@ -359,8 +388,8 @@ export function ChaptersPage() {
               </div>
               <div className="modal-footer">
                 {editedBook && (
-                  <button type="button" className="btn btn-danger btn-sm" disabled={editedBook.chapter_count > 0}
-                    title={editedBook.chapter_count ? "请先移走全部章节" : "删除空书"}
+                  <button type="button" className="btn btn-danger btn-sm" disabled={editedBook.chapter_count > 0 || editedBook.hardware_count > 0}
+                    title={editedBook.hardware_count ? "请先删除图鉴中的硬件" : editedBook.chapter_count ? "请先移走全部章节" : "删除空书"}
                     onClick={() => deleteItem(editedBook)}><Trash2 size={14} /> 删除书籍</button>
                 )}
                 <button type="button" className="btn" onClick={() => open(null)}>取消</button>

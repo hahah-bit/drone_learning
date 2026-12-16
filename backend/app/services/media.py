@@ -26,10 +26,12 @@ from app.core.errors import ApiError
 from app.models import (
     Asset,
     AssetReference,
+    Course,
     Document,
     DocumentRevision,
     Flow,
     FlowAssetReference,
+    Hardware,
 )
 from app.services.glb import validate_glb
 from app.services.audit import record_audit
@@ -585,6 +587,12 @@ def is_asset_publicly_readable(db: Session, asset_id: str) -> Asset | None:
     )
     if db.scalar(published_flow.limit(1)):
         return asset
+    published_hardware = select(Hardware.id).join(Course).where(
+        Hardware.published_asset_id == asset.id, Hardware.published_version.is_not(None), Hardware.deleted_at.is_(None),
+        Course.template == "hardware", Course.visible.is_(True), Course.deleted_at.is_(None),
+    )
+    if db.scalar(published_hardware.limit(1)):
+        return asset
     if asset.mime_type == "model/gltf-binary":
         return None
 
@@ -612,6 +620,12 @@ def get_asset_references_info(db: Session, asset_id: str) -> list[dict[str, Any]
                                          .join(FlowAssetReference)
                                          .where(FlowAssetReference.asset_id == asset_id))
     ]
+    for source, field, label in (
+        (Hardware.draft_asset_id, Hardware.draft, "硬件草稿"),
+        (Hardware.published_asset_id, Hardware.snapshot, "硬件已发布"),
+    ):
+        for item_id, data in db.execute(select(Hardware.id, field).where(source == asset_id)):
+            result.append({"hardware_id": item_id, "document_title": data["name"], "scope": label})
     refs = db.execute(
         select(AssetReference)
         .where(AssetReference.asset_id == asset_id)

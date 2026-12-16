@@ -3,6 +3,7 @@ WORKDIR /app
 COPY backend/requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
 COPY backend /app/backend
+COPY packages/ui/src/hardware.json /app/packages/ui/src/hardware.json
 ENV PYTHONPATH=/app/backend PYTHONUNBUFFERED=1
 WORKDIR /app/backend
 EXPOSE 8000

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.errors import ApiError
 from app.deps import AuthContext, get_current_user, get_db, get_settings_dep, require_csrf
-from app.models import Asset, AssetReference, FlowAssetReference, User
+from app.models import Asset, AssetReference, FlowAssetReference, Hardware, User
 from app.schemas import DocumentType
 from app.services.media import (
     build_content_disposition,
@@ -132,18 +132,11 @@ def list_admin_assets(
     ref_counts: dict[str, int] = {}
     if assets:
         asset_ids = [a.id for a in assets]
-        rows = db.execute(
-            select(AssetReference.asset_id, func.count(AssetReference.id))
-            .where(AssetReference.asset_id.in_(asset_ids))
-            .group_by(AssetReference.asset_id)
-        ).all()
-        ref_counts = {str(aid): int(cnt) for aid, cnt in rows}
-        for aid, count in db.execute(
-            select(FlowAssetReference.asset_id, func.count())
-            .where(FlowAssetReference.asset_id.in_(asset_ids))
-            .group_by(FlowAssetReference.asset_id)
-        ):
-            ref_counts[aid] = ref_counts.get(aid, 0) + count
+        for asset_col in (AssetReference.asset_id, FlowAssetReference.asset_id,
+                          Hardware.draft_asset_id, Hardware.published_asset_id):
+            refs = select(asset_col, func.count()).where(asset_col.in_(asset_ids)).group_by(asset_col)
+            for aid, count in db.execute(refs):
+                ref_counts[aid] = ref_counts.get(aid, 0) + count
 
     items = [
         AssetListItem(

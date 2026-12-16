@@ -13,6 +13,8 @@ export interface Book {
   sort_order: number;
   version: number;
   chapter_count: number;
+  template: "standard" | "hardware";
+  hardware_count: number;
 }
 
 export interface Chapter {
@@ -25,7 +27,8 @@ export interface Chapter {
   updated_at: string;
 }
 
-export function useLibrary() {
+// Only the shelf can create template books. Document and chapter pickers use the standard books.
+export function useLibrary({ includeTemplates = false } = {}) {
   const books = useQuery({
     queryKey: ["admin", "books"],
     queryFn: () => api<{ items: Book[] }>("/api/v1/admin/books"),
@@ -36,8 +39,9 @@ export function useLibrary() {
     queryFn: () => api<{ items: Chapter[] }>("/api/v1/admin/chapters"),
     refetchOnWindowFocus: true,
   });
+  const all = books.data?.items ?? [];
   return {
-    books: books.data?.items ?? [],
+    books: includeTemplates ? all : all.filter(book => book.template !== "hardware"),
     chapters: chapters.data?.items ?? [],
     loading: books.isPending || chapters.isPending,
     error: books.error || chapters.error,

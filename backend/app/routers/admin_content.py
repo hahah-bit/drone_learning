@@ -20,6 +20,7 @@ from app.models import (
     Document,
     DocumentDraft,
     DocumentRevision,
+    Hardware,
     IdempotencyRequest,
     User,
 )
@@ -755,14 +756,20 @@ def undelete_document(
 # --- Book Endpoints ---
 
 
-def _chapter_counts():
-    return select(func.count(Chapter.id)).where(
+def _book_counts():
+    chapters = select(func.count(Chapter.id)).where(
         Chapter.course_id == Course.id, Chapter.deleted_at.is_(None),
     ).correlate(Course).scalar_subquery()
+    items = select(func.count(Hardware.id)).where(
+        Hardware.book_id == Course.id, Hardware.deleted_at.is_(None),
+    ).correlate(Course).scalar_subquery()
+    return chapters, items
 
 
-def _book_out(book: Course, chapter_count: int) -> BookOut:
-    return BookOut.model_validate(book).model_copy(update={"chapter_count": chapter_count})
+def _book_out(book: Course, chapter_count: int, hardware_count: int) -> BookOut:
+    return BookOut.model_validate(book).model_copy(update={
+        "chapter_count": chapter_count, "hardware_count": hardware_count,
+    })
 
 
 @router.get("/books")
@@ -770,10 +777,10 @@ def list_books(
     _user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> BookListResponse:
-    rows = db.execute(select(Course, _chapter_counts()).where(Course.deleted_at.is_(None)).order_by(
+    rows = db.execute(select(Course, *_book_counts()).where(Course.deleted_at.is_(None)).order_by(
         Course.sort_order, Course.created_at, Course.id,
     ))
-    return BookListResponse(items=[_book_out(book, count) for book, count in rows])
+    return BookListResponse(items=[_book_out(*row) for row in rows])
 
 
 @router.post("/books", status_code=status.HTTP_201_CREATED)
@@ -792,7 +799,7 @@ def create_book(
     record_audit(db, actor_id=auth.user.id, action="book.create", object_type="book",
                  object_id=book.id, changes={"name": book.name, "tags": book.tags})
     db.commit()
-    return _book_out(book, 0)
+    return _book_out(book, 0, 0)
 
 
 @router.patch("/books/{book_id}")
@@ -820,11 +827,11 @@ def update_book(
             raise ApiError(404, "NOT_FOUND", "书籍不存在或已删除。")
         raise ApiError(409, "VERSION_CONFLICT", "书籍已被其他管理员修改，请刷新后重试。",
                        {"current_version": current})
-    count = db.scalar(select(_chapter_counts()).select_from(Course).where(Course.id == book_id))
+    counts = db.execute(select(*_book_counts()).select_from(Course).where(Course.id == book_id)).one()
     record_audit(db, actor_id=auth.user.id, action="book.update", object_type="book",
                  object_id=book.id, changes=fields)
     db.commit()
-    return _book_out(book, count or 0)
+    return _book_out(book, *counts)
 
 
 @router.delete("/books/{book_id}")
@@ -838,6 +845,8 @@ def delete_book(
         raise ApiError(404, "NOT_FOUND", "书籍不存在或已删除。")
     if db.scalar(select(Chapter.id).where(Chapter.course_id == book_id, Chapter.deleted_at.is_(None)).limit(1)):
         raise ApiError(409, "BOOK_NOT_EMPTY", "书中还有章节，请先移动或删除章节。")
+    if db.scalar(select(Hardware.id).where(Hardware.book_id == book_id, Hardware.deleted_at.is_(None)).limit(1)):
+        raise ApiError(409, "BOOK_NOT_EMPTY", "书中还有硬件，请先删除硬件条目。")
     # Deleted chapters can still be referenced by document history. Keep their original parent row.
     book.deleted_at = utcnow()
     book.visible = False
@@ -883,7 +892,7 @@ def create_chapter(
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> ChapterOut:
-    books = select(Course).where(Course.deleted_at.is_(None))
+    books = select(Course).where(Course.deleted_at.is_(None), Course.template == "standard")
     if payload.course_id is not None:
         books = books.where(Course.id == payload.course_id)
     elif payload.parent_id is not None:
@@ -892,7 +901,7 @@ def create_chapter(
         ).scalar_subquery())
     course = db.scalar(books.order_by(Course.sort_order, Course.created_at, Course.id).limit(1).with_for_update())
     if course is None:
-        raise ApiError(422, "INVALID_COURSE", "请先选择有效的书籍。")
+        raise ApiError(422, "INVALID_COURSE", "请先选择一本使用章节模板的书籍。")
 
     all_chapters = db.execute(
         select(Chapter).where(Chapter.course_id == course.id, Chapter.deleted_at.is_(None))
@@ -949,10 +958,10 @@ def update_chapter(
     target = payload.course_id if payload.course_id is not None else origin
     # Serialize moves touching either tree. Acquire locks in the same order for moves in opposite directions.
     locked = set(db.scalars(select(Course.id).where(
-        Course.id.in_({origin, target}), Course.deleted_at.is_(None),
+        Course.id.in_({origin, target}), Course.deleted_at.is_(None), Course.template == "standard",
     ).order_by(Course.id).with_for_update()))
     if target not in locked:
-        raise ApiError(422, "INVALID_COURSE", "目标书籍不存在或已删除。")
+        raise ApiError(422, "INVALID_COURSE", "请选择一本使用章节模板的目标书籍。")
     all_chapters = db.scalars(select(Chapter).where(
         Chapter.course_id.in_(locked), Chapter.deleted_at.is_(None),
     ).order_by(Chapter.id).with_for_update()).all()

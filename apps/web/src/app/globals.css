@@ -1200,6 +1200,7 @@ a.btn, a.btn:hover { text-decoration: none }
 .cover-2 { --paper: #424954; --paper-light: #616b79; --print: #f8fbff }
 .cover-3 { --paper: #c4ee47; --paper-light: #e2fc8b; --ink: #323924; --print: #232816 }
 .cover-4 { --paper: #d6d9df; --paper-light: #f5f6f9; --ink: #d4fd46; --print: #20242b }
+.cover-5 { --paper: #0a5955; --paper-light: #18766e; --ink: #baf6c0; --print: #f3fffa }
 .book-face, .book-cover::before, .book-cover::after { position: absolute; inset: 0; border-radius: inherit; overflow: hidden }
 .book-cover::before, .book-cover::after { content: ""; pointer-events: none }
 .book-cover::before {
@@ -1246,6 +1247,7 @@ a.btn, a.btn:hover { text-decoration: none }
 .shelf-featured .volume-brief p { max-width: 42em; line-height: 1.8; margin-bottom: 14px }
 .shelf-featured .first-chapter { color: var(--text); border-left: 3px solid var(--lime); padding-left: 10px }
 @media (min-width: 976px) {
+  .shelf:not(.shelf-list):has(.volume:nth-child(6):last-child) { grid-template-columns:repeat(6,minmax(0,1fr)); column-gap:clamp(18px,2vw,36px) }
   .shelf:has(.volume:nth-child(3):last-child) { grid-template-columns: repeat(3,minmax(0,240px)); justify-content: space-evenly }
   .shelf:has(.volume:nth-child(4):last-child) { grid-template-columns: repeat(4,minmax(0,232px)); justify-content: space-between }
 }

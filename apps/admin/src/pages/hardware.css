@@ -1,0 +1,110 @@
+.hwb-catalog header { flex-wrap: wrap }
+.hwb-catalog .library-entry-title { line-height: 1.55; gap: 16px }
+.hwb-catalog .library-entry-title small { margin-top: 4px }
+.hwb-catalog .library-entry-title > div { min-width: 0 }
+.hwb-catalog .library-actions .badge { margin-right: 12px }
+.hwb-number {
+  display: grid; flex: none; place-items: center; width: 45px; height: 45px;
+  border: 1px solid #fff; background: linear-gradient(#f8fafb,#e4e8ec);
+  border-radius: 13px; font: 14px ui-monospace, Consolas, monospace;
+  color: #4d5858; box-shadow: var(--shadow-sm);
+}
+.hwb-editor { min-width: 0; overflow-wrap: anywhere; container-type: inline-size }
+.hwb-editor .library-back { max-width: 100% }
+.hwb-editor .library-back svg { flex: none }
+.hwb-editor .page-header { gap: 14px; margin-bottom: 22px }
+.hwb-editor .page-actions { gap: 7px }
+.hwb-editor .page-title { line-height: 1.45 }
+.hwb-body { margin: 0; padding: 0; border: 0; min-width: 0 }
+.hwb-body .form-label { font-size: 14px; line-height: 1.6 }
+.hwb-body .form-hint { display: block; line-height: 1.75 }
+.hwb-body .form-group { margin: 0; gap: 8px }
+.hwb-row, .hwb-inline, .hwb-tabs, .hwb-tabs button, .hwb-upload, .hwb-row h3, .hwb-choices, .hwb-choices button {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+.hwb-row { justify-content: space-between; gap: 12px; min-width: 0 }
+.hwb-row h3 { margin: 0; font-size: 16px; font-weight: 580; min-width: 0 }
+.hwb-tabs {
+  padding: 5px; border-radius: 16px; gap: 4px; margin-bottom: 18px;
+  background: #dfe2e7; box-shadow: inset 0 1px 3px #1d202410; width: fit-content;
+}
+.hwb-tabs button, .hwb-choices button {
+  border: 1px solid transparent; justify-content: center; padding: 9px 16px;
+  color: var(--muted); border-radius: 12px; background: transparent;
+  font-size: 14px; font-weight: 500; transition: background .2s, box-shadow .2s, color .2s;
+}
+.hwb-tabs button:hover { background: #fff8 }
+.hwb-tabs button[aria-current=true], .hwb-part[aria-current=true] {
+  background: #fff; box-shadow: var(--shadow-sm); color: var(--text); font-weight: 600;
+}
+.hwb-form, .hwb-part-fields {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px;
+}
+.hwb-choices { gap: 10px }
+.hwb-choices button {
+  flex: 1 1 148px; min-height: 65px; padding: 11px; border-color: var(--border-soft);
+  background: #f1f3f6; gap: 7px; line-height: 1.5; font-size: 13px;
+}
+.hwb-choices button[aria-pressed=true] {
+  background: #f3fad8; color: #344411; box-shadow: var(--shadow-sm); border-color: #bac88f;
+}
+.hwb-choices button:hover { border-color: #7a828b }
+.hwb-upload { margin-top: 7px; gap: 12px }
+.hwb-upload img { object-fit: contain; max-width: 90px; max-height: 68px; border-radius: 8px }
+.hwb-basics { display: grid; grid-template-columns: minmax(0,1fr) 170px; gap: 18px }
+.hwb-bottom { border-top: 1px solid var(--border-soft); padding-top: 17px }
+.hwb-bottom > :last-child { margin-left: auto }
+.hwb-block { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) }
+.hwb-block + .hwb-block { padding-top: 20px; border-top: 1px solid var(--border-soft) }
+.hwb-pair { display: grid; grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr) auto; align-items: start; gap: 10px }
+.hwb-pair .btn-ghost { padding: 12px }
+.hwb-parts {
+  display: grid; align-items: start; grid-template-columns: minmax(196px, 23%) minmax(0, 1fr);
+  gap: clamp(20px, 2.5cqw, 36px);
+}
+.hwb-parts nav {
+  display: grid; grid-template-columns: minmax(0, 1fr); align-content: start;
+  padding: 13px; border-radius: 15px; background: #eff1f4; gap: 7px;
+}
+.hwb-parts nav .hwb-row { gap: 6px; margin: 3px 0 6px; padding-inline: 2px }
+.hwb-parts nav .hwb-row h3 { font-size: 14px }
+.hwb-parts nav .form-hint { padding: 5px }
+.hwb-part {
+  display: flex; align-items: center; gap: 11px; border: 0; background: transparent;
+  padding: 11px; font-size: 14px; line-height: 1.5; border-radius: 12px; text-align: left;
+  color: var(--muted); overflow-wrap: anywhere; transition: background .2s;
+}
+.hwb-part:hover { background: #fff9 }
+.hwb-part span {
+  display: grid; flex: none; place-items: center; width: 23px; height: 23px;
+  border-radius: 50%; color: #345c58; background: #dfe6e6; font-size: 12px;
+}
+.hwb-part svg { flex: none; width: 32px; height: 30px }
+.hwb-part[aria-current=true] span { color: white; background: #117a73 }
+.hwb-position { background: #f2f5f6; padding: 14px; border-radius: 13px }
+.hwb-position label { display: flex; align-items: center; gap: 6px; font-size: 13px }
+.hwb-position .input { width: 86px; padding: 7px 11px }
+.hwb-position small { margin-top: 8px }
+.hwb-placement { padding: 12px 16px; background: #f3fad8; border-radius: 14px; margin-bottom: 12px }
+@container (max-width: 780px) {
+  .hwb-parts { grid-template-columns: minmax(0, 1fr) }
+  .hwb-parts nav { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .hwb-parts nav :is(.hwb-row, .form-hint) { grid-column: 1 / -1 }
+  .hwb-part { gap: 7px; padding: 8px; font-size: 13px }
+}
+@container (max-width: 540px) {
+  .hwb-part svg { display: none }
+  .hwb-parts nav { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 9px }
+  .hwb-tabs { width: 100%; display: grid; grid-template-columns: 1fr 1fr }
+  .hwb-tabs button { padding: 9px; font-size: 13px }
+  .hwb-basics { grid-template-columns: minmax(0,1fr) }
+  .hwb-pair { grid-template-columns: minmax(0,1fr) auto; gap: 7px }
+  .hwb-pair .btn-ghost { grid-column: 2; grid-row: 1 }
+  .hwb-pair > :nth-child(2) { grid-column: 1 / -1 }
+  .hwb-choices button { flex-basis: 130px; min-height: 44px }
+}
+@media (max-width: 420px) {
+  .hwb-catalog .library-actions .badge { margin-right: auto }
+  .hwb-catalog .library-actions { margin: 0; flex-grow: 1; gap: 2px }
+  .hwb-catalog .library-actions .btn { padding-inline: 8px }
+}

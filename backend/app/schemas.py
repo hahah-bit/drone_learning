@@ -11,6 +11,7 @@ from app.core.config import AdminAuthMode
 DocumentType = Literal["workflow", "process", "issue"]
 DocumentStatus = Literal["draft", "published", "offline"]
 IssueStatus = Literal["open", "investigating", "resolved"]
+BookTemplate = Literal["standard", "hardware"]
 TaskStatus = Literal["todo", "pending_approval", "in_progress", "done", "pending_verification"]
 
 TASK_STATUS_ORDER: list[TaskStatus] = [
@@ -132,6 +133,8 @@ class PublicNavCourse(BaseModel):
     description: str
     tags: list[str]
     sort_order: int
+    template: BookTemplate = "standard"
+    hardware_count: int = 0
     chapters: list[PublicNavChapter] = Field(default_factory=list)
 
 
@@ -476,6 +479,7 @@ class BookUpdateRequest(_BookInput):
 
 
 class BookCreateRequest(_BookInput):
+    template: BookTemplate = "standard"
     name: str = Field(min_length=1, max_length=150)
     description: str = Field("", max_length=500)
     visible: bool = True
@@ -493,6 +497,8 @@ class BookOut(BaseModel):
     visible: bool
     sort_order: int
     chapter_count: int = 0
+    template: BookTemplate
+    hardware_count: int = 0
     version: int
     created_at: datetime
     updated_at: datetime

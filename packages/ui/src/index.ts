@@ -1,3 +1,5 @@
+import boards from "./hardware.json";
+
 export const BOARD_STATUSES = [
   { value: "todo", label: "待执行" },
   { value: "pending_approval", label: "待审批" },
@@ -6,6 +8,37 @@ export const BOARD_STATUSES = [
   { value: "pending_verification", label: "待验证" },
 ] as const;
 export type BoardStatus = (typeof BOARD_STATUSES)[number]["value"];
+
+export type HardwareLink = { label: string; url: string };
+export interface HardwarePart {
+  name: string;
+  summary: string;
+  detail: string;
+  x: number;
+  y: number;
+  icon: "usb" | "button" | "led" | "chip" | "antenna" | "pins" | "power" | "clock" | "sensor" | "other";
+  links: HardwareLink[];
+}
+export type BoardKind = "esp32" | "pico" | "uno";
+export interface HardwareData {
+  name: string;
+  subtitle: string;
+  description: string;
+  visual: BoardKind | "image" | "glb";
+  asset_id: string | null;
+  sort_order: number;
+  parts: HardwarePart[];
+  specs: { label: string; value: string }[];
+  links: HardwareLink[];
+}
+export interface HardwareItem extends HardwareData {
+  id: string;
+  book_id: string;
+  version: number;
+  status: "draft" | "published";
+  has_changes: boolean;
+}
+export const boardPresets = boards as Record<BoardKind, Omit<HardwareData, "asset_id" | "sort_order" | "visual">>;
 export const DOC_TYPES = [
   { value: "workflow", label: "最终流程" },
   { value: "process", label: "详细过程" },

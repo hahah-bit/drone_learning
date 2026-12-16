@@ -323,7 +323,8 @@
 .sag-byline { flex-wrap: wrap; row-gap: 4px; margin-bottom: 7px }
 .sag-origin { font-size: 11px; padding: 3px 7px; border-radius: 8px; background: #e8edf0; color: #4a5058 }
 .sag-prompts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px }
-.sag-prompts .btn { font-size: 13px; font-weight: 400; color: #51555d; padding-inline: 12px }
+.sag-prompts .btn { font-size: 13px; font-weight: 400; color: #51555d; padding-inline: 12px; max-width: min(100%, 330px); min-width: 0 }
+.sag-prompts .btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .sag-disclosure { margin: 10px auto 0; text-align: center; font-size: 12px; color: var(--muted); line-height: 1.5 }
 .sag-warning { border-radius: 10px; margin: 9px 0 14px; padding: 9px 12px; background: #fff3db; color: #714814; font-size: 13px; line-height: 1.6 }
 .sag-warning button { background: transparent; border: none; text-decoration: underline; font-size: inherit }
@@ -386,3 +387,64 @@
 .sag-chunks p { margin: 0; white-space: pre-wrap; font-size: 14px; line-height: 1.8 }
 .sag-chunks mark { background: #e6f595; color: inherit; border-radius: 3px }
 .sag-chunks ~ .modal-footer { flex-wrap: wrap }
+
+.sag-activity { color: var(--muted); font-size: 13px; line-height: 1.8 }
+.sag-activity p { color: var(--text); font-size: 14px; margin: 0 }
+.sag-activity p span:last-child { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums }
+.sag-trace { margin: 3px 0 12px; font-size: 12px; color: var(--muted); line-height: 1.7 }
+.sag-trace summary { cursor: pointer; width: fit-content }
+.sag-trace ol { margin: 8px 0; padding-left: 24px }
+.sag-thread-title {
+  display: flex; align-self: center; max-width: 88%; align-items: center; gap: 8px;
+  padding: 9px 13px; margin: 10px 0 4px; color: var(--muted); font-size: 13px;
+  background: transparent; border: none; border-radius: 12px;
+}
+.sag-thread-title:hover { background: #e8eaee; color: var(--text) }
+.sag-thread-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.sag-thread-list { max-height: min(450px, 54dvh); overflow: auto; scrollbar-width: thin }
+.sag-rename, .sag-tool-row, .sag-skill, .sag-search-config { display: flex; align-items: center; gap: 8px; min-width: 0 }
+.sag-rename { flex: 1 }
+.sag-rename textarea { flex: 1 }
+.sag-thread-footer .sag-note { margin-right: auto; align-self: center }
+.sag-tool-row { margin: 10px 0 0; flex-wrap: wrap; gap: 6px }
+.sag-tool-row + .sag-bar { margin-top: 9px; border-top: 1px solid #2023290e; padding-top: 9px }
+.sag-depth { border-radius: 16px; background: #f0f1f4 }
+.sag-depth button, .sag-tool-row .sag-action { font-size: 12px; padding: 5px 10px; border-radius: 14px; gap: 5px }
+.sag-tool-row .sag-depth button[aria-pressed=true]:not(:first-child),
+.sag-tool-row .sag-network[aria-pressed=true] { background: #e6f5af; color: #313c13 }
+.sag-depth button[aria-pressed=true] { font-weight: 560 }
+.sag-skill { padding-left: 8px; gap: 0; color: var(--muted) }
+.sag-skill select, .sag-search-config select {
+  padding: 6px; font-size: 12px; line-height: 1.5; color: var(--text); background: transparent;
+  border: 0; border-radius: 12px; cursor: pointer;
+}
+.sag-tool-row .sag-network { margin-left: auto; color: var(--text); border: 1px solid var(--border-soft) }
+.sag-search-config { background: #f5f6f7; border-radius: 12px; padding: 5px 10px 5px 5px; margin: 10px 0 }
+.sag-search-config input { flex: 1; font-size: 13px; border: 0; padding: 5px; background: transparent; min-width: 0; border-radius: 6px }
+.sag-search-config input:focus { background: #fff; outline: none }
+@media (max-width: 660px) {
+  .sag-tool-row { gap: 4px }
+  .sag-skill { padding: 0 0 0 4px }
+  .sag-tool-row .sag-skill select { padding: 5px }
+  .sag-depth { flex: 1 0 100%; justify-content: space-between }
+  .sag .sag-depth button { justify-content: center; flex: auto; padding: 4px 3px }
+  .sag-tool-row + .sag-bar { margin-top: 5px; padding-top: 5px }
+  .sag .sag-composer textarea { min-height: 44px; max-height: 50px }
+  .sag .sag-composer textarea:focus:not([readonly]) { min-height: 64px; max-height: 18dvh }
+  .sag-search-config { flex-wrap: wrap; padding: 3px 6px; margin-block: 4px }
+  .sag-search-config input { flex-basis: 145px; font-size: 12px }
+  .sag-thread-list .sag-row { flex-wrap: wrap; gap: 3px }
+  .sag-thread-list .sag-open { flex-basis: 100% }
+  .sag .sag-thread-filters { flex-wrap: wrap }
+  .sag-thread-filters .sag-search { flex-basis: 165px }
+  .sag-welcome .sag-signal { height: 54px; scale: .8 }
+  .sag-active .sag-foot { padding-top: 5px }
+  .sag-thread-title { margin: 2px 0; padding: 6px }
+}
+@media (max-height: 750px) {
+  .sag-chat { padding-bottom: 10px }
+  .sag-welcome .sag-signal { display: none }
+  .sag-welcome h2 { margin-top: 0 }
+  .sag .sag-welcome { padding-block: 8px }
+  .sag .sag-prompts { margin-top: 8px }
+}

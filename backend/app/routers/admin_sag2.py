@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import asyncio
+import json
+import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -39,7 +43,7 @@ class ProviderInfo(BaseModel):
 
 class AssistantSettings(BaseModel):
     providers: list[ProviderInfo]
-    web_search: bool = False
+    web_search: bool = True
 
 
 class SourceInfo(BaseModel):
@@ -254,3 +258,59 @@ def chat(
     settings: Settings = Depends(get_settings_dep),
 ) -> Answer:
     return answer_question(db, payload, settings)
+
+
+@router.post("/chat/stream", response_class=StreamingResponse)
+def chat_stream(
+    payload: Question,
+    request: Request,
+    db: Session = Depends(get_db),
+    _auth: AuthContext = Depends(require_csrf),
+    settings: Settings = Depends(get_settings_dep),
+) -> StreamingResponse:
+    """Progress events are operational metadata only. Release connections during long model calls."""
+    factory = request.app.state.session_factory
+    db.rollback()
+
+    async def events():
+        queue = asyncio.Queue()
+        loop = asyncio.get_running_loop()
+        stopped = threading.Event()
+
+        def emit(kind, value):
+            if not stopped.is_set() and not loop.is_closed():
+                loop.call_soon_threadsafe(queue.put_nowait, {"type": kind, "data": value})
+
+        def progress(label: str) -> None:
+            if stopped.is_set():
+                raise InterruptedError
+            emit("step", label)
+
+        def run():
+            try:
+                with factory() as session:
+                    result = answer_question(session, payload, settings, progress)
+                emit("answer", result.model_dump())
+            except InterruptedError:
+                return
+            except ApiError as exc:
+                emit("error", exc.message)
+            except Exception:
+                emit("error", "生成回答时发生错误，请稍后重试。")
+
+        worker = asyncio.create_task(asyncio.to_thread(run))
+        try:
+            while True:
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=4)
+                except TimeoutError:
+                    yield b"\n"
+                    continue
+                yield (json.dumps(event, ensure_ascii=False) + "\n").encode()
+                if event["type"] in ("answer", "error"):
+                    break
+        finally:
+            stopped.set()
+            worker.cancel()
+
+    return StreamingResponse(events(), media_type="application/x-ndjson", headers={"X-Accel-Buffering": "no"})

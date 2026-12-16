@@ -8,35 +8,20 @@ import {
   ChevronRight,
   List,
 } from "lucide-react";
-import { docTypeLabel } from "@drone/ui";
 import { extractToc, renderMarkdown, type TocItem } from "@drone/content-renderer";
 import {
+  bookDocs,
+  bookHref,
+  chapterPath,
   countChapterDocs,
   docHref,
+  docTypeLabel,
   formatDate,
   getDocument,
   getNavigation,
   issueStatusMeta,
-  type AdjacentDocumentItem,
   type NavChapter,
-  type NavDocumentItem,
 } from "@/lib/api";
-
-function flattenNavDocs(chapters: NavChapter[], onlyType?: string): NavDocumentItem[] {
-  const result: NavDocumentItem[] = [];
-  const walk = (nodes: NavChapter[]) => {
-    for (const ch of nodes) {
-      for (const doc of ch.documents ?? []) {
-        if (!onlyType || !doc.type || doc.type === onlyType) {
-          result.push(doc);
-        }
-      }
-      if (ch.children?.length) walk(ch.children);
-    }
-  };
-  walk(chapters);
-  return result;
-}
 
 function ChapterNavTree({
   chapters,
@@ -159,7 +144,10 @@ export async function ArticleView({
   const bodyMd = doc.body_md ?? "";
   const html = renderMarkdown(bodyMd);
   const toc = extractToc(bodyMd);
-  const chapters = (navigation?.chapters ?? []).filter((ch) => countChapterDocs(ch) > 0);
+  const chapterId = doc.chapter_id ?? "";
+  const book = navigation?.books.find(item => chapterPath(item.chapters, chapterId).length);
+  const chapters = book?.chapters ?? [];
+  const chapter = chapterPath(chapters, chapterId).at(-1);
   const tags = Array.isArray(doc.tags) ? doc.tags.filter(Boolean) : [];
   const related = Array.isArray(doc.related) ? doc.related.filter((r) => r?.slug) : [];
   const updatedStr = formatDate(doc.updated_at || doc.published_at);
@@ -169,17 +157,11 @@ export async function ArticleView({
     ? `/api/v1/public/assets/${encodeURIComponent(doc.cover_asset_id)}`
     : null;
 
-  let prevDoc: AdjacentDocumentItem | null = doc.prev?.slug ? doc.prev : null;
-  let nextDoc: AdjacentDocumentItem | null = doc.next?.slug ? doc.next : null;
-
-  if (!prevDoc && !nextDoc && chapters.length > 0) {
-    const seq = flattenNavDocs(chapters, docType);
-    const currentIdx = seq.findIndex((item) => item.slug === doc.slug);
-    if (currentIdx !== -1) {
-      if (currentIdx > 0) prevDoc = seq[currentIdx - 1];
-      if (currentIdx < seq.length - 1) nextDoc = seq[currentIdx + 1];
-    }
-  }
+  // Keep the reading order inside this book, including its notes and issue records.
+  const sequence = book ? bookDocs(book) : [];
+  const index = sequence.findIndex(item => item.slug === doc.slug);
+  const prevDoc = index > 0 ? sequence[index - 1] : null;
+  const nextDoc = index >= 0 ? sequence[index + 1] : null;
 
   return (
     <div className="container-article">
@@ -217,7 +199,7 @@ export async function ArticleView({
 
       <div className="article-layout">
         <aside className="sticky-sidebar article-chapter-aside glass" aria-label="章节导航">
-          <div className="sidebar-heading">章节导航</div>
+          {book && <Link href={bookHref(book)} className="sidebar-heading">{book.name}</Link>}
           {chapters.length > 0 ? (
             <ChapterNavTree chapters={chapters} currentSlug={doc.slug} />
           ) : (
@@ -230,9 +212,13 @@ export async function ArticleView({
         <article className="article-surface">
           <header className="article-header">
             <nav aria-label="面包屑导航" className="article-breadcrumb">
-              <Link href="/">首页</Link>
+              <Link href="/">书架</Link>
               <ChevronRight size={13} aria-hidden="true" />
-              <Link href={sectionHref}>{sectionLabel}</Link>
+              {book ? <Link href={bookHref(book)}>{book.name}</Link> : <Link href={sectionHref}>{sectionLabel}</Link>}
+              {book && chapter && <>
+                <ChevronRight size={13} aria-hidden="true" />
+                <Link href={bookHref(book, chapter.id)}>{chapter.title}</Link>
+              </>}
             </nav>
 
             <h1 className="article-title">{doc.title || doc.slug}</h1>
@@ -295,7 +281,7 @@ export async function ArticleView({
             </section>
           ) : null}
 
-          {prevDoc || nextDoc ? (
+          {book && (
             <nav className="article-pager" aria-label="前后篇导航">
               {prevDoc?.slug ? (
                 <Link
@@ -321,9 +307,13 @@ export async function ArticleView({
                   </span>
                   <span className="pager-title">{nextDoc.title || nextDoc.slug}</span>
                 </Link>
-              ) : null}
+              ) : (
+                <Link href={bookHref(book)} className="btn pager-link-next">
+                  <BookOpen size={15} /> 返回全书目录
+                </Link>
+              )}
             </nav>
-          ) : null}
+          )}
         </article>
 
         <aside className="sticky-sidebar article-toc-aside glass" aria-label="页内目录">

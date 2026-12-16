@@ -19,15 +19,17 @@ export interface NavChapter {
   documents?: NavDocumentItem[];
 }
 
-export interface NavigationCourse {
-  name?: string;
-  slug?: string;
-  description?: string;
+export interface Book {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  tags: string[];
+  chapters: NavChapter[];
 }
 
 export interface NavigationResponse {
-  course?: NavigationCourse | null;
-  chapters?: NavChapter[];
+  books: Book[];
 }
 
 export interface DocumentListItem extends Omit<PublicDocument, "tags"> {
@@ -145,8 +147,8 @@ function buildQuery(entries: Array<[string, string | number | undefined | null]>
   return qs ? `?${qs}` : "";
 }
 
-interface RawNavCourse extends NavigationCourse {
-  id?: string;
+interface RawNavCourse extends Partial<Omit<Book, "chapters">> {
+  sort_order?: number;
   chapters?: RawNavChapter[];
 }
 
@@ -158,7 +160,7 @@ interface RawNavChapter extends Omit<NavChapter, "children" | "documents"> {
 
 interface RawNavigationResponse {
   courses?: RawNavCourse[];
-  course?: NavigationCourse | null;
+  course?: RawNavCourse | null;
   chapters?: RawNavChapter[];
 }
 
@@ -168,7 +170,7 @@ interface RawDocumentDetail extends DocumentDetail {
 
 function normalizeStringList(list: unknown): string[] {
   if (!Array.isArray(list)) return [];
-  return list.filter((item): item is string => typeof item === "string" && item.trim() !== "");
+  return [...new Set(list.filter((item): item is string => typeof item === "string" && item.trim() !== ""))];
 }
 
 function normalizeChapters(chapters?: RawNavChapter[] | null): NavChapter[] {
@@ -180,6 +182,7 @@ function normalizeChapters(chapters?: RawNavChapter[] | null): NavChapter[] {
       title: ch.title,
       documents: Array.isArray(ch.documents)
         ? ch.documents.filter((doc): doc is NavDocumentItem => Boolean(doc && doc.slug))
+            .map(doc => ({ ...doc, type: doc.type || "workflow", tags: normalizeStringList(doc.tags) }))
         : [],
       children: normalizeChapters(ch.children),
     }));
@@ -234,23 +237,19 @@ export async function getNavigation(): Promise<NavigationResponse | null> {
   const raw = await fetchPublic<RawNavigationResponse>("/api/v1/public/navigation");
   if (!raw) return null;
 
-  if (Array.isArray(raw.courses) && raw.courses.length > 0) {
-    const first = raw.courses[0];
-    const chapters = raw.courses.flatMap((course) => normalizeChapters(course.chapters));
-    return {
-      course: {
-        name: first.name,
-        slug: first.slug,
-        description: first.description,
-      },
-      chapters,
-    };
-  }
-
-  return {
-    course: raw.course ?? null,
-    chapters: normalizeChapters(raw.chapters),
-  };
+  const courses = raw.courses ?? [{ ...raw.course, chapters: raw.chapters }];
+  const books = [...courses]
+    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+    .map((course) => ({
+      id: course.id || course.slug || "default",
+      slug: course.slug || course.id || "default",
+      name: course.name || "未命名书籍",
+      description: course.description || "",
+      tags: normalizeStringList(course.tags),
+      chapters: normalizeChapters(course.chapters),
+    }))
+    .filter(book => book.chapters.some(ch => countChapterDocs(ch) > 0));
+  return { books };
 }
 
 export async function getDocuments(params: DocumentsParams = {}): Promise<DocumentListResponse | null> {
@@ -371,6 +370,12 @@ export function truncateText(text?: string | null, maxLen = 160): string {
   return `${normalized.slice(0, maxLen).trimEnd()}…`;
 }
 
+export function docTypeLabel(type?: string): string {
+  if (type === "issue") return "问题与解决";
+  if (type === "process") return "实践笔记";
+  return "图文教程";
+}
+
 export function issueStatusMeta(status?: string | null): { label: string; tone: "open" | "investigating" | "resolved" | "default" } {
   switch (status) {
     case "open":
@@ -434,6 +439,33 @@ export function resourceActionLabel(type?: string | null): string {
 export function chapterDocs(chapter: NavChapter, type?: string): NavDocumentItem[] {
   const docs = (chapter.documents ?? []).filter(item => !type || (item.type ?? "workflow") === type);
   return docs.concat((chapter.children ?? []).flatMap(child => chapterDocs(child, type)));
+}
+
+export function bookHref(book: Book, chapter?: string, topic?: string): string {
+  const params = new URLSearchParams({ book: book.slug });
+  if (chapter) params.set("chapter", chapter);
+  if (topic) params.set("topic", topic);
+  return "/tutorials?" + params;
+}
+
+export function shelfHref(topic?: string, list = false): string {
+  const params = new URLSearchParams();
+  if (topic) params.set("topic", topic);
+  if (list) params.set("view", "list");
+  return params.size ? "/?" + params : "/";
+}
+
+export function bookDocs(book: Book, type?: string): NavDocumentItem[] {
+  return book.chapters.flatMap(ch => chapterDocs(ch, type));
+}
+
+export function chapterPath(chapters: NavChapter[], id: string): NavChapter[] {
+  for (const chapter of chapters) {
+    if (chapter.id === id) return [chapter];
+    const descendants = chapterPath(chapter.children ?? [], id);
+    if (descendants.length) return [chapter, ...descendants];
+  }
+  return [];
 }
 
 export function countChapterDocs(chapter: NavChapter, onlyType?: string): number {

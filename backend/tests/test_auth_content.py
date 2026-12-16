@@ -507,7 +507,7 @@ def test_hide_chapter_hides_public_docs_and_chapter_rules(
     assert hide.status_code == 200
     assert client.get("/api/v1/public/documents/nested-doc").status_code == 404
     assert client.get("/api/v1/public/documents").json()["total"] == 0
-    assert client.get("/api/v1/public/navigation").json()["courses"][0]["chapters"] == []
+    assert client.get("/api/v1/public/navigation").json()["courses"] == []
 
     # Re-show ancestor chapter -> doc becomes visible again without re-publishing
     show = admin.patch(
@@ -626,7 +626,7 @@ def test_settings_and_overview(admin1_client: tuple[TestClient, str]) -> None:
     admin, csrf = admin1_client
     s_get = admin.get("/api/v1/admin/settings")
     assert s_get.status_code == 200
-    assert s_get.json()["site_name"] == "无人机从 0 到 1"
+    assert s_get.json()["site_name"] == "学习书架"
 
     s_patch = admin.patch(
         "/api/v1/admin/settings",
@@ -719,7 +719,7 @@ def test_seed_idempotent_and_does_not_reset_password(tmp_path: Path) -> None:
             u1 = db.execute(select(User).where(User.username == TEST_ADMIN_1_USER)).scalar_one()
             assert verify_password(u1.password_hash, TEST_ADMIN_1_PASS)
             assert not verify_password(u1.password_hash, "CompletelyDifferentPassword1!")
-            assert len(db.execute(select(Course)).scalars().all()) == 1
+            assert len(db.execute(select(Course)).scalars().all()) == 5
             assert len(db.execute(select(Chapter)).scalars().all()) == 5
             assert len(db.execute(select(Board)).scalars().all()) == 1
             assert len(db.execute(select(CollectorConfig)).scalars().all()) == 4

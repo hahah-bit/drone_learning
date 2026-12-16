@@ -126,18 +126,22 @@ def get_navigation(db: Session = Depends(get_db)) -> PublicNavigationResponse:
         )
 
     course_items: list[PublicNavCourse] = []
-    for course in sorted(visible_courses.values(), key=lambda c: (c.created_at, c.id)):
+    for course in sorted(visible_courses.values(), key=lambda c: (c.sort_order, c.created_at, c.id)):
         root_nodes: list[PublicNavChapter] = []
         for root_ch in children_by_parent.get((course.id, None), []):
             built = _build_node(root_ch)
             if built is not None:
                 root_nodes.append(built)
+        if not root_nodes:
+            continue
         course_items.append(
             PublicNavCourse(
                 id=course.id,
                 name=course.name,
                 slug=course.slug,
                 description=course.description,
+                tags=course.tags,
+                sort_order=course.sort_order,
                 chapters=root_nodes,
             )
         )
@@ -149,6 +153,7 @@ def get_navigation(db: Session = Depends(get_db)) -> PublicNavigationResponse:
 def list_public_documents(
     type: DocumentType | None = None,
     chapter_id: str | None = None,
+    course_id: str | None = None,
     issue_status: IssueStatus | None = None,
     q: str | None = None,
     page: int = Query(1, ge=1),
@@ -160,10 +165,12 @@ def list_public_documents(
         return PublicDocumentListResponse(items=[], page=page, page_size=page_size, total=0)
 
     allowed_chapters = public_chapter_ids
+    if course_id is not None:
+        allowed_chapters = {cid for cid in allowed_chapters if chapter_map[cid].course_id == course_id}
     if chapter_id is not None:
-        allowed_chapters = get_descendant_chapter_ids(chapter_id, chapter_map, public_chapter_ids)
-        if not allowed_chapters:
-            return PublicDocumentListResponse(items=[], page=page, page_size=page_size, total=0)
+        allowed_chapters = get_descendant_chapter_ids(chapter_id, chapter_map, allowed_chapters)
+    if not allowed_chapters:
+        return PublicDocumentListResponse(items=[], page=page, page_size=page_size, total=0)
 
     stmt = select_public_document_revisions(allowed_chapters)
     if type is not None:
@@ -197,7 +204,7 @@ def list_public_documents(
 
 @router.get("/documents/{slug}", response_model=PublicDocumentDetail)
 def get_public_document(slug: str, db: Session = Depends(get_db)) -> PublicDocumentDetail:
-    public_chapter_ids, _, _ = get_public_chapter_ids(db)
+    public_chapter_ids, chapter_map, _ = get_public_chapter_ids(db)
     published_docs = select_public_document_revisions(public_chapter_ids)
     row = db.execute(
         published_docs.where(Document.slug == slug)
@@ -237,31 +244,29 @@ def get_public_document(slug: str, db: Session = Depends(get_db)) -> PublicDocum
                 title=wf_row[1].title,
             )
 
-    # Prev / next within the same chapter and same document type
-    prev_brief: PublicDocumentBrief | None = None
-    next_brief: PublicDocumentBrief | None = None
-    if rev.chapter_id is not None:
-        sibling_rows = db.execute(
-            published_docs
-            .where(
-                Document.type == doc.type,
-                DocumentRevision.chapter_id == rev.chapter_id,
-            )
-            .order_by(Document.published_at.asc(), Document.id.asc())
-        ).all()
-        for idx, (s_doc, _s_rev) in enumerate(sibling_rows):
-            if s_doc.id == doc.id:
-                if idx > 0:
-                    p_doc, p_rev = sibling_rows[idx - 1]
-                    prev_brief = PublicDocumentBrief(
-                        slug=p_doc.slug, type=p_doc.type, title=p_rev.title  # type: ignore[arg-type]
-                    )
-                if idx + 1 < len(sibling_rows):
-                    n_doc, n_rev = sibling_rows[idx + 1]
-                    next_brief = PublicDocumentBrief(
-                        slug=n_doc.slug, type=n_doc.type, title=n_rev.title  # type: ignore[arg-type]
-                    )
-                break
+    # Follow the same depth-first chapter order as the shelf, without crossing into a different book.
+    book_id = chapter_map[rev.chapter_id].course_id
+    book_chapters = {cid for cid in public_chapter_ids if chapter_map[cid].course_id == book_id}
+
+    def chapter_path(cid: str) -> list[tuple[int, str]]:
+        ch = chapter_map[cid]
+        parent = chapter_path(ch.parent_id) if ch.parent_id else []
+        return [*parent, (ch.sort_order, ch.id)]
+
+    paths = {cid: chapter_path(cid) for cid in book_chapters}
+    rows = db.execute(
+        select_public_document_revisions(book_chapters)
+        .with_only_columns(Document.slug, DocumentRevision.title, DocumentRevision.chapter_id)
+        .where(Document.type == doc.type)
+        .order_by(Document.published_at, Document.id)
+    )
+    siblings = [
+        PublicDocumentBrief(slug=item.slug, title=item.title, type=doc.type)
+        for item in sorted(rows, key=lambda item: paths[item.chapter_id])
+    ]
+    index = next((idx for idx, item in enumerate(siblings) if item.slug == doc.slug), None)
+    prev_brief = siblings[index - 1] if index is not None and index > 0 else None
+    next_brief = siblings[index + 1] if index is not None and index + 1 < len(siblings) else None
 
     return PublicDocumentDetail(
         slug=doc.slug,
@@ -376,7 +381,7 @@ def list_public_resources(
 def get_public_settings(db: Session = Depends(get_db)) -> dict:
     row = db.execute(select(SiteSetting).where(SiteSetting.id == "default")).scalar_one_or_none()
     if row is None:
-        return {"site_name": "无人机从 0 到 1", "site_description": ""}
+        return {"site_name": "学习书架", "site_description": "按主题浏览书籍、教程与实践记录。"}
     display = row.display_settings or {}
     # Selections can outlive a publication or a chapter's visibility.
     tutorial = display.get("featured_tutorial")

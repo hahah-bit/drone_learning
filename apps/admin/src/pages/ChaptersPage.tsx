@@ -1,399 +1,377 @@
-import React, { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Save, Trash2, Eye, EyeOff, Pencil, X } from "lucide-react";
-import { api, apiJson, ApiError } from "@drone/api-client";
+import { useState, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, useSearchParams } from "react-router-dom";
 import {
-  ExpandableField,
-  PageHeader,
-  AlertBanner,
-  LoadingState,
-  ErrorState,
-  EmptyState,
-  StatusBadge,
-} from "../components";
-import { extractItems, formatDateTime, getErrorMessage } from "../lib/utils";
+  ArrowLeft, ArrowUpRight, BookOpen, ChevronRight, Eye, EyeOff, FilePlus2,
+  FolderOpen, ListTree, Pencil, Plus, Search, Trash2,
+} from "lucide-react";
+import { api, apiJson, ApiError } from "@drone/api-client";
+import { AlertBanner, EmptyState, ErrorState, ExpandableField, LoadingState, Modal, PageHeader, StatusBadge } from "../components";
+import { formatDateTime, getErrorMessage } from "../lib/utils";
+import { bookTree, type Book, type Chapter, useLibrary } from "./BookChapterPicker";
+import "./library.css";
 
-export function ChaptersPage() {
-  const queryClient = useQueryClient();
+type Editor = { kind: "book"; target?: Book } | { kind: "chapter"; target?: Chapter; parent?: string };
+const booksUrl = "/api/v1/admin/books";
+const chaptersUrl = "/api/v1/admin/chapters";
 
-  const [newTitle, setNewTitle] = useState("");
-  const [newSortOrder, setNewSortOrder] = useState<string>("0");
-  const [newParentId, setNewParentId] = useState("");
-  const [newVisible, setNewVisible] = useState(true);
-  const [creating, setCreating] = useState(false);
+function parseTopics(input: string) {
+  return [...new Set(input.split(/[,，]/).map(item => item.trim()).filter(Boolean))];
+}
 
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editTitle, setEditTitle] = useState("");
-  const [editSortOrder, setEditSortOrder] = useState<string>("0");
-  const [editVisible, setEditVisible] = useState(true);
-  const [editParentId, setEditParentId] = useState("");
-  const [savingId, setSavingId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-
-  const [banner, setBanner] = useState<{ kind: "success" | "error"; text: string } | null>(null);
-
-  const chaptersQuery = useQuery<any>({
-    queryKey: ["admin", "chapters"],
-    queryFn: () => api("/api/v1/admin/chapters"),
-  });
-
-  const chapters = extractItems<any>(chaptersQuery.data);
-  const chapterMap = new Map(chapters.map((c: any) => [c.id, c.title]));
-
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    if (!newTitle.trim()) {
-      setBanner({ kind: "error", text: "请输入章节标题" });
-      return;
-    }
-    setCreating(true);
-    setBanner(null);
-    try {
-      await apiJson("/api/v1/admin/chapters", "POST", {
-        title: newTitle.trim(),
-        sort_order: Number(newSortOrder) || 0,
-        visible: newVisible,
-        parent_id: newParentId || null,
-      });
-      setNewTitle("");
-      setNewSortOrder("0");
-      setNewParentId("");
-      setNewVisible(true);
-      await queryClient.invalidateQueries({ queryKey: ["admin", "chapters"] });
-      setBanner({ kind: "success", text: "章节创建成功" });
-    } catch (err) {
-      setBanner({ kind: "error", text: getErrorMessage(err, "创建章节失败") });
-    } finally {
-      setCreating(false);
-    }
-  }
-
-  function startEdit(ch: any) {
-    setEditingId(ch.id);
-    setEditTitle(ch.title || "");
-    setEditSortOrder(String(ch.sort_order ?? 0));
-    setEditVisible(ch.visible !== false);
-    setEditParentId(ch.parent_id || "");
-    setBanner(null);
-  }
-
-  async function handleSaveEdit(ch: any) {
-    if (!editTitle.trim()) {
-      setBanner({ kind: "error", text: "章节标题不能为空" });
-      return;
-    }
-    setSavingId(ch.id);
-    setBanner(null);
-    try {
-      await apiJson(`/api/v1/admin/chapters/${ch.id}`, "PATCH", {
-        title: editTitle.trim(),
-        sort_order: Number(editSortOrder) || 0,
-        visible: editVisible,
-        parent_id: editParentId || null,
-      });
-      setEditingId(null);
-      await queryClient.invalidateQueries({ queryKey: ["admin", "chapters"] });
-      setBanner({ kind: "success", text: "章节修改已立即生效" });
-    } catch (err) {
-      setBanner({ kind: "error", text: getErrorMessage(err, "保存章节失败") });
-    } finally {
-      setSavingId(null);
-    }
-  }
-
-  async function handleToggleVisible(ch: any) {
-    setSavingId(ch.id);
-    setBanner(null);
-    try {
-      await apiJson(`/api/v1/admin/chapters/${ch.id}`, "PATCH", {
-        visible: !ch.visible,
-      });
-      await queryClient.invalidateQueries({ queryKey: ["admin", "chapters"] });
-      setBanner({
-        kind: "success",
-        text: ch.visible ? `已隐藏章节「${ch.title}」` : `已显示章节「${ch.title}」`,
-      });
-    } catch (err) {
-      setBanner({ kind: "error", text: getErrorMessage(err, "更新可见性失败") });
-    } finally {
-      setSavingId(null);
-    }
-  }
-
-  async function handleDelete(ch: any) {
-    if (!window.confirm(`确认删除章节「${ch.title}」？非空章节需要先迁移文章和子章节。`)) {
-      return;
-    }
-    setDeletingId(ch.id);
-    setBanner(null);
-    try {
-      await api(`/api/v1/admin/chapters/${ch.id}`, { method: "DELETE" });
-      await queryClient.invalidateQueries({ queryKey: ["admin", "chapters"] });
-      setBanner({ kind: "success", text: `已删除章节「${ch.title}」` });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        const extra = err.details ? `（详情：${JSON.stringify(err.details)}）` : "";
-        setBanner({
-          kind: "error",
-          text: `无法删除章节「${ch.title}」：${err.message || "章节非空或存在子章节"}${extra}`,
-        });
-      } else {
-        setBanner({ kind: "error", text: getErrorMessage(err, "删除章节失败") });
-      }
-    } finally {
-      setDeletingId(null);
-    }
-  }
-
+function BookFields({ book, topics, topic }: { book?: Book; topics: string[]; topic: string }) {
+  const [tags, setTags] = useState(book ? book.tags.join("，") : topic);
+  const chosen = parseTopics(tags);
   return (
-    <div>
-      <PageHeader
-        title="章节目录"
-        subtitle="创建、重命名、调整排序或隐藏章节；目录修改保存后立即生效"
-      />
-
-      {banner && (
-        <AlertBanner
-          kind={banner.kind}
-          message={banner.text}
-          onClose={() => setBanner(null)}
-        />
-      )}
-
-      {/* 新建章节表单 */}
-      <div className="panel" style={{ marginBottom: 16 }}>
-        <h2 style={{ margin: "0 0 12px", fontSize: 15 }}>新增章节</h2>
-        <form onSubmit={handleCreate}>
-          <div className="form-row-3">
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="form-label" htmlFor="ch-title">
-                章节名称 *
-              </label>
-              <ExpandableField
-                id="ch-title"
-                className="input"
-                maxLength={150}
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                disabled={creating}
-                placeholder="例如：第 1 章 飞控与硬件准备"
-              />
-            </div>
-
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="form-label" htmlFor="ch-parent">
-                父章节（可选，最多三级）
-              </label>
-              <select
-                id="ch-parent"
-                className="input"
-                value={newParentId}
-                onChange={(e) => setNewParentId(e.target.value)}
-                disabled={creating}
-              >
-                <option value="">顶级章节</option>
-                {chapters.map((c: any) => (
-                  <option key={c.id} value={c.id}>
-                    {c.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="form-label" htmlFor="ch-sort">
-                排序值 (sort_order，越小越靠前)
-              </label>
-              <input
-                id="ch-sort"
-                className="input"
-                type="number"
-                value={newSortOrder}
-                onChange={(e) => setNewSortOrder(e.target.value)}
-                disabled={creating}
-              />
-            </div>
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              marginTop: 12,
-              flexWrap: "wrap",
-              gap: 10,
-            }}
-          >
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14 }}>
-              <input
-                type="checkbox"
-                checked={newVisible}
-                onChange={(e) => setNewVisible(e.target.checked)}
-                disabled={creating}
-              />
-              公开可见
-            </label>
-            <button type="submit" className="btn btn-primary btn-sm" disabled={creating}>
-              <Plus size={14} />
-              {creating ? "创建中..." : "创建章节"}
-            </button>
-          </div>
-        </form>
-      </div>
-
-      {/* 章节列表 */}
-      <div className="panel">
-        {chaptersQuery.isLoading ? (
-          <LoadingState />
-        ) : chaptersQuery.isError ? (
-          <ErrorState
-            message={getErrorMessage(chaptersQuery.error, "加载章节列表失败")}
-            onRetry={() => chaptersQuery.refetch()}
-          />
-        ) : chapters.length === 0 ? (
-          <EmptyState title="暂无章节" description="使用上方表单创建第一个教程章节" />
-        ) : (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th style={{ width: 90 }}>排序</th>
-                  <th>章节标题</th>
-                  <th>父章节</th>
-                  <th style={{ width: 100 }}>可见性</th>
-                  <th>更新时间</th>
-                  <th style={{ width: 220 }}>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {chapters.map((ch: any) => {
-                  const isEditing = editingId === ch.id;
-                  return (
-                    <tr key={ch.id}>
-                      <td>
-                        {isEditing ? (
-                          <input
-                            className="input"
-                            type="number"
-                            style={{ width: 76, padding: "5px 8px" }}
-                            value={editSortOrder}
-                            onChange={(e) => setEditSortOrder(e.target.value)}
-                          />
-                        ) : (
-                          <span>{ch.sort_order ?? 0}</span>
-                        )}
-                      </td>
-                      <td>
-                        {isEditing ? (
-                          <ExpandableField
-                            aria-label="章节名称" className="input"
-                            style={{ padding: "5px 8px" }}
-                            value={editTitle}
-                            onChange={(e) => setEditTitle(e.target.value)}
-                          />
-                        ) : (
-                          <strong>{ch.title}</strong>
-                        )}
-                      </td>
-                      <td className="small muted">
-                        {isEditing ? (
-                          <select
-                            className="input"
-                            style={{ padding: "5px 8px" }}
-                            value={editParentId}
-                            onChange={(e) => setEditParentId(e.target.value)}
-                          >
-                            <option value="">顶级章节</option>
-                            {chapters
-                              .filter((other: any) => other.id !== ch.id)
-                              .map((other: any) => (
-                                <option key={other.id} value={other.id}>
-                                  {other.title}
-                                </option>
-                              ))}
-                          </select>
-                        ) : ch.parent_id ? (
-                          chapterMap.get(ch.parent_id) || ch.parent_id
-                        ) : (
-                          "-"
-                        )}
-                      </td>
-                      <td>
-                        {isEditing ? (
-                          <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13 }}>
-                            <input
-                              type="checkbox"
-                              checked={editVisible}
-                              onChange={(e) => setEditVisible(e.target.checked)}
-                            />
-                            可见
-                          </label>
-                        ) : (
-                          <StatusBadge tone={ch.visible !== false ? "ok" : "warn"}>
-                            {ch.visible !== false ? "显示" : "隐藏"}
-                          </StatusBadge>
-                        )}
-                      </td>
-                      <td className="small muted">{formatDateTime(ch.updated_at)}</td>
-                      <td>
-                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                          {isEditing ? (
-                            <>
-                              <button
-                                type="button"
-                                className="btn btn-primary btn-sm"
-                                disabled={savingId === ch.id}
-                                onClick={() => handleSaveEdit(ch)}
-                              >
-                                <Save size={13} /> 保存
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm"
-                                onClick={() => setEditingId(null)}
-                              >
-                                <X size={13} /> 取消
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                className="btn btn-sm"
-                                onClick={() => startEdit(ch)}
-                              >
-                                <Pencil size={13} /> 编辑
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm"
-                                disabled={savingId === ch.id}
-                                onClick={() => handleToggleVisible(ch)}
-                              >
-                                {ch.visible !== false ? <EyeOff size={13} /> : <Eye size={13} />}
-                                {ch.visible !== false ? "隐藏" : "显示"}
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-danger btn-sm"
-                                disabled={deletingId === ch.id}
-                                onClick={() => handleDelete(ch)}
-                              >
-                                <Trash2 size={13} /> 删除
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+    <>
+      <label className="form-group">
+        <span className="form-label">书名 *</span>
+        <ExpandableField id="book-name" name="name" required maxLength={150} defaultValue={book?.name}
+          placeholder="例如，认识无人机" />
+      </label>
+      <label className="form-group">
+        <span className="form-label">简介</span>
+        <ExpandableField name="description" rows={2} maxLength={500} defaultValue={book?.description}
+          placeholder="简单介绍这本书的内容和适合的读者" />
+      </label>
+      <div className="form-group">
+        <label className="form-label" htmlFor="book-tags">主题标签</label>
+        <ExpandableField id="book-tags" name="tags" placeholder="从 0 到 1 无人机，硬件入门"
+          value={tags} onChange={event => setTags(event.target.value)} />
+        <small className="form-hint">用逗号分隔，最多 10 个。一本书可以同时属于多个主题。</small>
+        {topics.length > 0 && (
+          <div className="library-topics" role="group" aria-label="已有主题">
+            {topics.map(tag => {
+              const active = chosen.includes(tag);
+              return <button type="button" key={tag} aria-pressed={active}
+                disabled={!active && chosen.length >= 10}
+                onClick={() => setTags((active ? chosen.filter(t => t !== tag) : [...chosen, tag]).join("，"))}>
+                {tag}
+              </button>;
+            })}
           </div>
         )}
       </div>
+    </>
+  );
+}
+
+function ChapterFields({ book, books, chapters, editor }: {
+  book: Book;
+  books: Book[];
+  chapters: Chapter[];
+  editor: Extract<Editor, { kind: "chapter" }>;
+}) {
+  const current = editor.target;
+  const [destination, setDestination] = useState(book.id);
+  const [parentId, setParentId] = useState(current?.parent_id ?? editor.parent ?? "");
+  const tree = bookTree(chapters, destination);
+  const source = destination === book.id ? tree : bookTree(chapters, book.id);
+  // The entire subtree needs to fit within the destination's three levels.
+  const height = current ? source.reduce((depth, node) => {
+    const index = node.ancestors.indexOf(current.id);
+    return index < 0 ? depth : Math.max(depth, node.ancestors.length - index + 1);
+  }, 1) : 1;
+  const choices = tree.filter(ch => ch.id !== current?.id && !ch.ancestors.includes(current?.id ?? "")
+    && ch.ancestors.length + 1 + height <= 3);
+
+  return (
+    <>
+      <label className="form-group">
+        <span className="form-label">章节名称 *</span>
+        <ExpandableField name="title" id="ch-title" required maxLength={150} defaultValue={current?.title}
+          placeholder="输入章节名称" />
+      </label>
+      <div className="form-row">
+        <label className="form-group">
+          <span className="form-label">所属书籍</span>
+          <select className="input" name="book" id="ch-book" value={destination}
+            onChange={event => { setDestination(event.target.value); setParentId(""); }}>
+            {books.map(item => <option key={item.id} value={item.id}>{item.name}{!item.visible && "（已隐藏）"}</option>)}
+          </select>
+        </label>
+        <label className="form-group">
+          <span className="form-label">父章节（最多三级）</span>
+          <select className="input" name="parent" id="ch-parent" value={parentId}
+            onChange={event => setParentId(event.target.value)}>
+            <option value="">顶级章节</option>
+            {choices.map(ch => <option key={ch.id} value={ch.id}>{ch.path}</option>)}
+          </select>
+        </label>
+      </div>
+      {current && destination !== book.id && (
+        <AlertBanner kind="warning" message="保存后将连同子章节和文档一起移动，读者看到的目录也会更新。" />
+      )}
+    </>
+  );
+}
+
+export function ChaptersPage() {
+  const [params, setParams] = useSearchParams();
+  const [query, setQuery] = useState("");
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const { books, chapters, loading, error, retry } = useLibrary();
+  const cache = useQueryClient();
+  const bookId = params.get("book");
+  const topic = params.get("topic") || "";
+  const book = books.find(item => item.id === bookId);
+  const tree = book ? bookTree(chapters, book.id) : [];
+  const topics = [...new Set(books.flatMap(item => item.tags))];
+  const needle = query.trim().toLocaleLowerCase();
+  const results = books.filter(item => (!topic || item.tags.includes(topic)) &&
+    [item.name, item.description, ...item.tags].some(s => s.toLocaleLowerCase().includes(needle)));
+
+  function route(id?: string, tag = topic) {
+    const next = new URLSearchParams();
+    if (id) next.set("book", id);
+    if (tag) next.set("topic", tag);
+    return "/chapters" + (next.size ? "?" + next : "");
+  }
+
+  function open(next: Editor | null) {
+    if (saving) return;
+    setEditor(next);
+    setFeedback(null);
+  }
+
+  async function update(action: () => Promise<void>) {
+    if (saving) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      await action();
+      setEditor(null);
+      await Promise.all(["books", "chapters", "documents", "sag2", "overview"].map(name =>
+        cache.invalidateQueries({ queryKey: ["admin", name] })));
+    } catch (err) {
+      const notEmpty = err instanceof ApiError && ["CHAPTER_NOT_EMPTY", "BOOK_NOT_EMPTY"].includes(err.code);
+      setFeedback({ kind: "error", text: notEmpty ? "请先移走下属章节和文档，再删除此项。" : getErrorMessage(err, "目录更新失败，请刷新后重试") });
+      if (err instanceof ApiError && err.status === 409) await retry();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editor) return;
+    const form = new FormData(event.currentTarget);
+    const shared = { sort_order: Number(form.get("sort")), visible: form.has("visible") };
+    const method = editor.target ? "PATCH" : "POST";
+    if (editor.kind === "book") {
+      const name = String(form.get("name")).trim();
+      const tags = parseTopics(String(form.get("tags")));
+      if (!name) return setFeedback({ kind: "error", text: "请填写书名" });
+      if (tags.length > 10 || tags.some(tag => [...tag].length > 30)) {
+        return setFeedback({ kind: "error", text: "最多可添加 10 个标签，每个标签不超过 30 字。" });
+      }
+      const target = editor.target;
+      void update(async () => {
+        const saved = await apiJson<Book>(target ? booksUrl + "/" + target.id : booksUrl, method, {
+          ...shared, name, tags, description: String(form.get("description")).trim(), expected_version: target?.version,
+        });
+        if (!target) {
+          setQuery("");
+          setParams({ book: saved.id });
+        } else if (topic && target.tags.includes(topic) && !tags.includes(topic)) {
+          setParams(bookId ? { book: bookId } : {}, { replace: true });
+        }
+        setFeedback({ kind: "success", text: target ? "书籍已更新" : "书籍已创建，可以添加第一个章节了。" });
+      });
+    } else {
+      const title = String(form.get("title")).trim();
+      const destination = String(form.get("book"));
+      if (!title) return setFeedback({ kind: "error", text: "请填写章节名称" });
+      void update(async () => {
+        const endpoint = editor.target ? chaptersUrl + "/" + editor.target.id : chaptersUrl;
+        await apiJson(endpoint, method, {
+          ...shared, title, parent_id: form.get("parent") || null, course_id: destination,
+        });
+        if (destination !== bookId) setParams({ book: destination });
+        setFeedback({ kind: "success", text: editor.target ? "章节已更新" : "章节已创建" });
+      });
+    }
+  }
+
+  function deleteItem(item: Book | Chapter) {
+    const isBook = "name" in item;
+    const title = isBook ? item.name : item.title;
+    if (!window.confirm("确认删除「" + title + "」？只能删除没有下属章节和文档的空目录。")) return;
+    void update(async () => {
+      await api((isBook ? booksUrl : chaptersUrl) + "/" + item.id, { method: "DELETE" });
+      if (isBook) setParams({}, { replace: true });
+      setFeedback({ kind: "success", text: "已删除「" + title + "」" });
+    });
+  }
+
+  if (loading) return <LoadingState text="正在读取书架…" />;
+  if (error) return <ErrorState message="无法读取书架" onRetry={retry} />;
+  if (bookId && !book) {
+    if (saving) return <LoadingState text="正在更新书架…" />;
+    return <EmptyState title="找不到这本书" action={<Link className="btn" to="/chapters">返回书架</Link>} />;
+  }
+  const banner = feedback && <AlertBanner kind={feedback.kind} message={feedback.text} onClose={() => setFeedback(null)} />;
+  const publicRoot = import.meta.env.DEV ? location.protocol + "//" + location.hostname + ":3000" : "";
+  const modalTitle = editor?.kind === "book"
+    ? (editor.target ? "编辑书籍" : "新建书籍") : (editor?.target ? "编辑章节" : "新增章节");
+  const editedBook = editor?.kind === "book" ? editor.target : undefined;
+
+  return (
+    <div className="library">
+      {book ? (
+        <>
+          <Link className="library-back" to={route()} onClick={() => open(null)}><ArrowLeft size={15} /> 返回书架</Link>
+          <PageHeader title={book.name} subtitle={book.description || undefined} actions={
+            <>
+              {book.visible && <a className="btn btn-sm" target="_blank" rel="noreferrer"
+                href={publicRoot + "/tutorials?book=" + encodeURIComponent(book.slug)}>展示页 <ArrowUpRight size={14} /></a>}
+              <button type="button" className="btn btn-sm" disabled={saving} onClick={() => open({ kind: "book", target: book })}>
+                <Pencil size={14} /> 编辑书籍
+              </button>
+              <button type="button" className="btn btn-primary btn-sm" disabled={saving} onClick={() => open({ kind: "chapter" })}>
+                <Plus size={14} /> 新增章节
+              </button>
+            </>
+          } />
+          {!editor && banner}
+          <div className="library-topics">
+            {!book.visible && <StatusBadge tone="warn">整本已隐藏</StatusBadge>}
+            {book.tags.map(tag => <Link key={tag} to={route(undefined, tag)} onClick={() => setQuery("")}>{tag}</Link>)}
+          </div>
+          <section className="panel library-index">
+            <header>
+              <h2><ListTree size={18} /> 章节目录 <span>{tree.length}</span></h2>
+              <Link to={"/content?book=" + book.id}>全书内容 <ChevronRight size={15} /></Link>
+            </header>
+            {!tree.length && <EmptyState title="还没有章节" description="创建章节后，可在其中撰写教程、笔记和问题。"
+              action={<button type="button" className="btn btn-sm" onClick={() => open({ kind: "chapter" })}>
+                <Plus size={14} /> 创建第一章
+              </button>} />}
+            {tree.map(ch => {
+              const list = "/content?book=" + book.id + "&chapter=" + ch.id;
+              return (
+                <div key={ch.id} className="library-entry">
+                  <div className="library-entry-title" style={{ paddingLeft: ch.ancestors.length * 18 }}>
+                    <FolderOpen size={18} />
+                    <div>
+                      <Link to={list}>{ch.title}</Link>
+                      <small>排序 {ch.sort_order} · {formatDateTime(ch.updated_at)} 更新</small>
+                    </div>
+                    {(!ch.visible || ch.hiddenParent) && (
+                      <StatusBadge tone="warn">{!ch.visible ? "已隐藏" : "上级隐藏"}</StatusBadge>
+                    )}
+                  </div>
+                  <div className="library-actions">
+                    <Link to={list + "&new=1"} className="btn btn-sm"><FilePlus2 size={14} /> 写文档</Link>
+                    {ch.ancestors.length < 2 && (
+                      <button type="button" className="btn btn-sm btn-ghost" disabled={saving}
+                        onClick={() => open({ kind: "chapter", parent: ch.id })} title="新增子章节" aria-label={"为「" + ch.title + "」新增子章节"}>
+                        <Plus size={16} />
+                      </button>
+                    )}
+                    <button type="button" className="btn btn-sm btn-ghost" disabled={saving} aria-label={"编辑章节「" + ch.title + "」"}
+                      title="编辑或移动章节" onClick={() => open({ kind: "chapter", target: ch })}>
+                      <Pencil size={15} />
+                    </button>
+                    <button type="button" className="btn btn-sm btn-ghost" disabled={saving}
+                      title={ch.visible ? "隐藏" : "显示"} aria-label={(ch.visible ? "隐藏" : "显示") + "章节「" + ch.title + "」"}
+                      onClick={() => void update(async () => {
+                        await apiJson(chaptersUrl + "/" + ch.id, "PATCH", { visible: !ch.visible });
+                      })}>
+                      {ch.visible ? <Eye size={16} /> : <EyeOff size={16} />}
+                    </button>
+                    <button type="button" className="btn btn-sm btn-ghost" title="删除章节" disabled={saving}
+                      aria-label={"删除章节「" + ch.title + "」"} onClick={() => deleteItem(ch)}><Trash2 size={15} /></button>
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+        </>
+      ) : (
+        <>
+          <PageHeader title="学习书架" subtitle={books.length + " 本书 · " + topics.length + " 个主题 · " + chapters.length + " 个章节"}
+            actions={<button className="btn btn-primary" type="button" disabled={saving} onClick={() => open({ kind: "book" })}>
+              <Plus size={16} /> 新建书籍
+            </button>} />
+          {!editor && banner}
+          <div className="library-filter-bar">
+            <div className="library-topics" role="group" aria-label="按主题筛选">
+              <button type="button" aria-pressed={!topic} onClick={() => setParams({})}>全部主题</button>
+              {topics.map(tag => <button type="button" key={tag} aria-pressed={topic === tag}
+                onClick={() => setParams(topic === tag ? {} : { topic: tag })}>{tag}</button>)}
+            </div>
+            <label className="library-search"><Search size={16} />
+              <input type="search" value={query} aria-label="搜索书籍" placeholder="搜索书名、主题或简介"
+                onChange={event => setQuery(event.target.value)} />
+            </label>
+          </div>
+          {!results.length && <EmptyState title={books.length ? "没有找到匹配的书籍" : "书架还没有书籍"}
+            action={books.length > 0 && <button type="button" className="btn btn-sm" onClick={() => {
+              setQuery("");
+              setParams({});
+            }}>清空筛选</button>} />}
+          <div className="library-grid">
+            {results.map(item => (
+              <article key={item.id} className="panel library-card">
+                <Link to={route(item.id)} className="library-cover" onClick={() => open(null)}>
+                  <span className="library-spine" aria-hidden><BookOpen size={20} strokeWidth={1.45} /></span>
+                  <div>
+                    <h2>{item.name}</h2>
+                    <small>{item.chapter_count} 个章节 · {item.visible ? "公开" : "已隐藏"}</small>
+                  </div>
+                </Link>
+                {item.description && <p>{item.description}</p>}
+                <div className="library-topics">
+                  {item.tags.map(tag => <button type="button" key={tag} aria-pressed={topic === tag}
+                    onClick={() => setParams(topic === tag ? {} : { topic: tag })}>{tag}</button>)}
+                </div>
+                <footer>
+                  <Link to={route(item.id)} onClick={() => open(null)}>章节目录 <ChevronRight size={15} /></Link>
+                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => open({ kind: "book", target: item })}
+                    aria-label={"编辑书籍「" + item.name + "」"}><Pencil size={14} /> 编辑</button>
+                </footer>
+              </article>
+            ))}
+          </div>
+        </>
+      )}
+      {editor && (
+        <Modal open title={modalTitle} onClose={() => open(null)} maxWidth={610}>
+          {banner}
+          <form onSubmit={save}>
+            <fieldset className="library-fields" disabled={saving}>
+              {editor.kind === "book" ? (
+                <BookFields book={editor.target} topics={topics} topic={topic} />
+              ) : book && <ChapterFields book={book} books={books} chapters={chapters} editor={editor} />}
+              <div className="form-row">
+                <label className="form-group">
+                  <span className="form-label">排序值（越小越靠前）</span>
+                  <input className="input" type="number" name="sort" defaultValue={editor.target?.sort_order ?? 0}
+                    min={-2147483648} max={2147483647} />
+                </label>
+                <label className="library-visible">
+                  <input type="checkbox" name="visible" defaultChecked={editor.target?.visible ?? true} />
+                  {editor.kind === "book" ? "在展示端公开这本书" : "公开章节"}
+                </label>
+              </div>
+              <div className="modal-footer">
+                {editedBook && (
+                  <button type="button" className="btn btn-danger btn-sm" disabled={editedBook.chapter_count > 0}
+                    title={editedBook.chapter_count ? "请先移走全部章节" : "删除空书"}
+                    onClick={() => deleteItem(editedBook)}><Trash2 size={14} /> 删除书籍</button>
+                )}
+                <button type="button" className="btn" onClick={() => open(null)}>取消</button>
+                <button type="submit" className="btn btn-primary">
+                  {saving ? "保存中…" : editor.target ? "保存修改" : editor.kind === "book" ? "创建书籍" : "创建章节"}
+                </button>
+              </div>
+            </fieldset>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

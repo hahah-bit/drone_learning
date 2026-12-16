@@ -55,12 +55,23 @@ function TaskDates({ task }: { task: Task }) {
   );
 }
 
-function PriorityBadge({ task, colors }: { task: Task; colors: PaletteMap }) {
-  const priority = priorities.find((entry) => entry.id === task.priority);
+function PriorityPicker({ task, colors, busy, change }: {
+  task: Task;
+  colors: PaletteMap;
+  busy: boolean;
+  change: (task: Task, priority: Task["priority"]) => void;
+}) {
   return (
-    <span className="tb-priority" style={{ "--priority-color": colors[task.priority] } as React.CSSProperties}>
-      <i />{priority?.label}
-    </span>
+    <label className="tb-priority" style={{ "--priority-color": colors[task.priority] } as React.CSSProperties}>
+      <i />
+      <select disabled={busy} value={task.priority} title="修改优先级"
+        aria-label={`修改任务「${task.title}」优先级`}
+        onChange={event => change(task, event.target.value as Task["priority"])}>
+        {priorities.map(({ id, label }) => (
+          <option key={id} value={id} style={{ "--priority-color": colors[id] } as React.CSSProperties}>{label}</option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -272,15 +283,15 @@ function BoardWorkspace({ id }: { id: string }) {
     ));
   }
 
-  async function run(action: () => Promise<unknown>, message: string) {
+  async function run(action: () => Promise<unknown>, message: string, keepOpen = false) {
     if (mutating.current) return;
     mutating.current = true;
     setBusy(true);
     setFeedback(null);
     try {
       await action();
-      closeModal();
-      setFeedback({ kind: "success", text: message });
+      if (!keepOpen) closeModal();
+      if (message) setFeedback({ kind: "success", text: message });
       await refresh();
     } catch (error) {
       if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
@@ -291,6 +302,23 @@ function BoardWorkspace({ id }: { id: string }) {
       mutating.current = false;
       setBusy(false);
     }
+  }
+
+  function changePriority(task: Task, priority: Task["priority"]) {
+    if (task.priority === priority) return;
+    void run(async () => {
+      const updated = await apiJson<Task>(`/api/v1/admin/tasks/${task.id}`, "PATCH", {
+        priority, expected_version: task.version,
+      });
+      client.setQueryData<BoardDetail>(["admin", "board", id], previous => previous && ({
+        ...previous,
+        tasks_by_status: {
+          ...previous.tasks_by_status,
+          [task.status]: previous.tasks_by_status[task.status].map(item =>
+            item.id === task.id && item.version < updated.version ? updated : item),
+        },
+      }));
+    }, "", true);
   }
 
   function move(task: Task, destination: Board, status: BoardStatus, before?: string, after?: string) {
@@ -445,15 +473,15 @@ function BoardWorkspace({ id }: { id: string }) {
                       const before = event.clientY < rect.top + rect.height / 2;
                       move(moving, board, column.value, before ? task.id : undefined, before ? undefined : task.id);
                     })}>
+                    <div className="tb-row">
+                      <PriorityPicker task={task} colors={board.priority_colors} busy={busy} change={changePriority} />
+                      <GripVertical size={16} className="muted" />
+                    </div>
                     <button type="button" className="tb-open" disabled={busy} aria-label={`查看任务 ${task.title}`}
                       onClick={() => {
                         setFeedback(null);
                         setSearch({ task: task.id }, { replace: true });
                       }}>
-                      <span className="tb-row">
-                        <PriorityBadge task={task} colors={board.priority_colors} />
-                        <GripVertical size={16} className="muted" />
-                      </span>
                       <strong>{task.title}</strong>
                       {owner && <span><UserRound size={13} /> {owner}</span>}
                       <TaskDates task={task} />
@@ -488,7 +516,7 @@ function BoardWorkspace({ id }: { id: string }) {
         ) : current ? (
           <div className="tb-detail">
             <div className="tb-row">
-              <PriorityBadge task={current} colors={board.priority_colors} />
+              <PriorityPicker task={current} colors={board.priority_colors} busy={busy} change={changePriority} />
               <span className="muted small">{boardStatusLabel(current.status)} · {formatDateTime(current.updated_at)} 更新</span>
             </div>
             <h2>{current.title}</h2>
@@ -500,7 +528,7 @@ function BoardWorkspace({ id }: { id: string }) {
               __html: renderMarkdown(current.body_md, "/api/v1/admin/assets"),
             }} />}
             <ReadReceipts task={current} busy={busy} run={run} />
-            <form className="tb-move" key={current.version} onSubmit={(event) => {
+            <form className="tb-move" key={current.id + current.status} onSubmit={(event) => {
               event.preventDefault();
               const form = new FormData(event.currentTarget);
               const destination = boards.find((b) => b.id === form.get("board"));

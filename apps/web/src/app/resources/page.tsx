@@ -5,7 +5,7 @@ import { ResourceCard } from "@/components/ResourceCard";
 
 export const metadata: Metadata = {
   title: "外部资源",
-  description: "自动采集的无人机相关公开视频、论文与 GitHub 项目元数据索引，点击直接前往原站。",
+  description: "浏览收录的公开视频、论文与开源项目。",
 };
 
 const RESOURCE_TYPES = [
@@ -74,7 +74,7 @@ export default async function ResourcesPage({
       <header className="page-header">
         <h1 className="page-title">外部资源</h1>
         <p className="page-subtitle">
-          无人机相关的公开视频、论文与 GitHub 开源项目索引，点击直接跳转原站。
+          浏览收录的公开视频、论文与开源项目，点击前往原站。
         </p>
       </header>
 
@@ -102,7 +102,7 @@ export default async function ResourcesPage({
             name="q"
             defaultValue={q}
             className="filter-input"
-            placeholder="搜索 PX4、MAVLink、SLAM..."
+            placeholder="搜索标题、作者或关键词"
             aria-label="搜索资源关键词"
           />
           <select

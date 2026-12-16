@@ -61,7 +61,7 @@ export function LoginPage() {
             <Lock size={20} />
           </div>
           <div>
-            <h1 style={{ margin: 0, fontSize: 19 }}>无人机教程管理端</h1>
+            <h1 style={{ margin: 0, fontSize: 19 }}>学习书架管理端</h1>
             <div className="small muted">管理员登录</div>
           </div>
         </div>

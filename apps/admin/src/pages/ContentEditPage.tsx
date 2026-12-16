@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -123,6 +123,7 @@ export function ContentEditPage() {
 }
 
 function DocumentEditor({ id }: { id: string }) {
+  const { state } = useLocation();
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
@@ -185,11 +186,6 @@ function DocumentEditor({ id }: { id: string }) {
     enabled: Boolean(id),
   });
 
-  const chaptersQuery = useQuery<any>({
-    queryKey: ["admin", "chapters"],
-    queryFn: () => api("/api/v1/admin/chapters"),
-  });
-
   const revisionsQuery = useQuery<any>({
     queryKey: ["admin", "document", id, "revisions"],
     queryFn: () => api(`/api/v1/admin/documents/${id}/revisions`),
@@ -197,7 +193,6 @@ function DocumentEditor({ id }: { id: string }) {
   });
 
   const doc = docQuery.data;
-  const chapters = extractItems<any>(chaptersQuery.data);
   const revisions = extractItems<any>(revisionsQuery.data);
 
   const canEditSlug = Boolean(
@@ -760,7 +755,7 @@ function DocumentEditor({ id }: { id: string }) {
       {/* 顶部工具栏 */}
       <div className="panel editor-toolbar">
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <Link to="/content" className="btn btn-sm">
+          <Link to={{ pathname: "/content", search: state?.filters ?? "" }} className="btn btn-sm">
             <ArrowLeft size={14} /> 返回列表
           </Link>
           <StatusBadge tone="neutral">{adminDocTypeLabel(doc.type)}</StatusBadge>
@@ -861,7 +856,6 @@ function DocumentEditor({ id }: { id: string }) {
         <DocumentMetaForm
           doc={doc}
           form={form}
-          chapters={chapters}
           canEditSlug={canEditSlug}
           onFieldChange={updateField}
         />

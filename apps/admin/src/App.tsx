@@ -1,32 +1,32 @@
 import React, { useState } from "react";
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import {
-  ArrowUpRight, Bot, ChevronRight, Drone, FileText, FolderTree, Globe, Image,
+  ArrowUpRight, Bot, ChevronRight, BookOpen, FileText, Library, Globe, Image,
   Kanban, LayoutDashboard, LogOut, Menu, PanelLeft, Radar, Search, Settings,
 } from "lucide-react";
 import { RequireAuth, useAuth } from "./auth";
 import { LoginPage } from "./pages/LoginPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { ContentListPage } from "./pages/ContentListPage";
-import { ContentEditPage } from "./pages/ContentEditPage";
 import { ChaptersPage } from "./pages/ChaptersPage";
 import { MediaPage } from "./pages/MediaPage";
 import { BoardsPage } from "./pages/BoardsPage";
-import { BoardDetailPage } from "./pages/BoardDetailPage";
 import { ResourcesPage } from "./pages/ResourcesPage";
 import { CollectorsPage } from "./pages/CollectorsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { BoardInbox } from "./pages/BoardInbox";
 
 const AssistantPage = React.lazy(() => import("./pages/AssistantPage").then(m => ({ default: m.AssistantPage })));
+const ContentEditPage = React.lazy(() => import("./pages/ContentEditPage").then(m => ({ default: m.ContentEditPage })));
+const BoardDetailPage = React.lazy(() => import("./pages/BoardDetailPage").then(m => ({ default: m.BoardDetailPage })));
 
 const sections = [
   { to: "/", label: "概览", icon: LayoutDashboard, page: OverviewPage },
   { to: "/content", label: "内容", icon: FileText, page: ContentListPage },
-  { to: "/chapters", label: "章节", icon: FolderTree, page: ChaptersPage },
+  { to: "/chapters", label: "书架", icon: Library, page: ChaptersPage },
   { to: "/media", label: "媒体", icon: Image, page: MediaPage },
   { to: "/boards", label: "TB 看板", icon: Kanban, page: BoardsPage },
-  { to: "/assistant", label: "SAG2 助手", icon: Bot, page: AssistantPage },
+  { to: "/assistant", label: "无所不知得范爸爸", icon: Bot, page: AssistantPage },
   { to: "/resources", label: "资源", icon: Globe, page: ResourcesPage },
   { to: "/collectors", label: "采集", icon: Radar, page: CollectorsPage },
   { to: "/settings", label: "设置", icon: Settings, page: SettingsPage },
@@ -46,19 +46,19 @@ function AdminLayout() {
       onKeyDown={e => { if (e.key === "Escape") setDrawer(false); }}>
       <aside className="rail" aria-label="快捷导航">
         <div className="rail-dark">
-          <Link className="rail-action rail-brand" aria-label="管理首页" to="/"><Drone size={26} /></Link>
+          <Link className="rail-action rail-brand" aria-label="管理首页" to="/"><BookOpen size={24} /></Link>
           {sections.slice(0, 6).map(({ to, label, icon: Icon }) =>
             <NavLink key={to} to={to} end={to === "/"} className="rail-action" aria-label={"打开" + label}>
               <Icon size={18} strokeWidth={1.6} />
             </NavLink>)}
         </div>
-        <div className="rail-spine" aria-hidden="true">DRONE LAB</div>
+        <div className="rail-spine" aria-hidden="true">LIBRARY</div>
         <button className="rail-action rail-foot" onClick={toggle} aria-label="切换侧栏"><PanelLeft size={18} /></button>
       </aside>
       {drawer && <button className="drawer-shade" aria-label="关闭导航" onClick={() => setDrawer(false)} />}
       <aside className="atlas">
         <Link className="atlas-brand" to="/" onClick={() => setDrawer(false)}>
-          <span className="icon-tile"><Drone size={23} /></span><span>无人机教程<small>管理工作台</small></span>
+          <span className="icon-tile"><BookOpen size={22} /></span><span>学习书架<small>管理工作台</small></span>
         </Link>
         <form className="atlas-search" onSubmit={e => {
           e.preventDefault();

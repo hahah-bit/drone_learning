@@ -146,14 +146,13 @@
   width: 100%;
   gap: 9px;
   border: 0;
-  padding: 0 0 12px;
+  padding: 9px 0 12px;
   color: var(--muted);
   font-size: 12px;
   background: none;
   cursor: inherit;
 }
 .tb-open > span { display: flex; align-items: center; gap: 5px; overflow-wrap: anywhere }
-.tb-open .tb-row { width: 100% }
 .tb-open strong {
   font-size: 14px;
   font-weight: 600;
@@ -165,13 +164,26 @@
   color: var(--text);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  position: relative;
   border-radius: 999px;
-  padding: 3px 8px;
   font-size: 12px;
   background: color-mix(in srgb, var(--priority-color) 15%, white);
 }
-.tb-priority i {
+.tb-priority select {
+  font-size: inherit;
+  background: transparent;
+  border-radius: inherit;
+  border: 0;
+  padding: 5px 8px 5px 23px;
+}
+.tb-detail .tb-priority { font-size: 14px }
+.tb-detail .tb-priority select { padding-block: 7px }
+.tb-priority i { position: absolute; left: 9px; pointer-events: none }
+@supports (appearance: base-select) {
+  .tb-priority option::before { content: "" }
+  .tb-priority select::picker(select) { min-width: 132px }
+}
+.tb-priority i, .tb-priority option::before {
   display: inline-block;
   width: 8px;
   height: 8px;

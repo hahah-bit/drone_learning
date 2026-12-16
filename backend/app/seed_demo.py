@@ -10,14 +10,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import make_session_factory, utcnow
-from app.models import Chapter, Course, Document, DocumentDraft, User
-from app.seed import (
-    DEFAULT_CHAPTERS,
-    DEFAULT_COURSE_DESC,
-    DEFAULT_COURSE_NAME,
-    DEFAULT_COURSE_SLUG,
-    SeedError,
-)
+from app.models import Document, DocumentDraft, User
+from app.seed import SeedError, ensure_demo_books
 from app.services.content import (
     compute_content_hash,
     create_revision_from_draft,
@@ -734,63 +728,14 @@ def _resolve_author(db: Session) -> User:
     return author
 
 
-def _ensure_course_and_chapters(db: Session, now: Any) -> tuple[Course, dict[str, Chapter], bool, int]:
-    course_created = False
-    course = db.execute(
-        select(Course).where(Course.slug == DEFAULT_COURSE_SLUG)
-    ).scalar_one_or_none()
-    if course is None:
-        course = Course(
-            name=DEFAULT_COURSE_NAME,
-            slug=DEFAULT_COURSE_SLUG,
-            description=DEFAULT_COURSE_DESC,
-            visible=True,
-            version=1,
-            created_at=now,
-            updated_at=now,
-        )
-        db.add(course)
-        db.flush()
-        course_created = True
-
-    chapters_by_title: dict[str, Chapter] = {}
-    chapters_created = 0
-    for title, sort_order in DEFAULT_CHAPTERS:
-        chapter = db.execute(
-            select(Chapter).where(
-                Chapter.course_id == course.id,
-                Chapter.parent_id.is_(None),
-                Chapter.title == title,
-                Chapter.deleted_at.is_(None),
-            )
-        ).scalar_one_or_none()
-        if chapter is None:
-            chapter = Chapter(
-                course_id=course.id,
-                parent_id=None,
-                title=title,
-                sort_order=sort_order,
-                visible=True,
-                version=1,
-                created_at=now,
-                updated_at=now,
-            )
-            db.add(chapter)
-            db.flush()
-            chapters_created += 1
-        chapters_by_title[title] = chapter
-
-    return course, chapters_by_title, course_created, chapters_created
-
-
 def seed_demo_content(db: Session) -> dict[str, Any]:
     author = _resolve_author(db)
     now = utcnow()
-    _course, chapters_by_title, course_created, chapters_created = _ensure_course_and_chapters(db, now)
+    chapters_by_title, chapters_created = ensure_demo_books(db, now)
 
     summary: dict[str, Any] = {
         "author": author.username,
-        "course_created": course_created,
+        "course_created": bool(chapters_created),
         "chapters_created": chapters_created,
         "created": [],
         "skipped": [],
@@ -811,7 +756,9 @@ def seed_demo_content(db: Session) -> dict[str, Any]:
 
         chapter = chapters_by_title.get(spec.chapter_title)
         if chapter is None:
-            raise DemoSeedError(f"未找到章节「{spec.chapter_title}」，无法创建文档 {spec.slug}。")
+            # A customized or removed book must not be recreated by a deployment restart.
+            summary["skipped"].append(spec.slug)
+            continue
 
         related_workflow_id: str | None = None
         if spec.related_workflow_slug is not None:
@@ -825,9 +772,8 @@ def seed_demo_content(db: Session) -> dict[str, Any]:
                     )
                 ).scalar_one_or_none()
                 if wf_doc is None:
-                    raise DemoSeedError(
-                        f"文档 {spec.slug} 关联的流程文档 {spec.related_workflow_slug} 不存在或已删除。"
-                    )
+                    summary["skipped"].append(spec.slug)
+                    continue
                 related_workflow_id = wf_doc.id
 
         doc_time = base_time + timedelta(seconds=idx)

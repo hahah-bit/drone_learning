@@ -3,10 +3,12 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import timedelta
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, Query, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.db import utcnow
@@ -25,6 +27,10 @@ from app.schemas import (
     AdminDocumentDetail,
     AdminDocumentListItem,
     AdminDocumentListResponse,
+    BookCreateRequest,
+    BookListResponse,
+    BookOut,
+    BookUpdateRequest,
     ChapterCreateRequest,
     ChapterDeleteResponse,
     ChapterListResponse,
@@ -46,6 +52,7 @@ from app.schemas import (
     DocumentStatusChangeResponse,
     DocumentType,
     DocumentUnpublishRequest,
+    StatusOkResponse,
 )
 from app.services.audit import record_audit
 from app.services.sag2 import sync_published_source
@@ -57,6 +64,7 @@ from app.services.content import (
     create_document_draft,
     create_revision_from_draft,
     extract_metadata,
+    get_descendant_chapter_ids,
     is_chapter_descendant,
     normalize_metadata,
     validate_and_sync_draft_assets,
@@ -185,6 +193,7 @@ def list_admin_documents(
     type: DocumentType | None = None,
     status: DocumentStatus | None = None,
     chapter_id: str | None = None,
+    course_id: str | None = None,
     q: str | None = None,
     include_deleted: bool = False,
     page: int = Query(1, ge=1),
@@ -201,6 +210,10 @@ def list_admin_documents(
         stmt = stmt.where(Document.status == status)
     if chapter_id is not None:
         stmt = stmt.where(DocumentDraft.chapter_id == chapter_id)
+    if course_id is not None:
+        stmt = stmt.where(DocumentDraft.chapter_id.in_(
+            select(Chapter.id).where(Chapter.course_id == course_id, Chapter.deleted_at.is_(None))
+        ))
     if q and q.strip():
         like_pat = f"%{q.strip()}%"
         stmt = stmt.where(
@@ -739,6 +752,101 @@ def undelete_document(
     )
 
 
+# --- Book Endpoints ---
+
+
+def _chapter_counts():
+    return select(func.count(Chapter.id)).where(
+        Chapter.course_id == Course.id, Chapter.deleted_at.is_(None),
+    ).correlate(Course).scalar_subquery()
+
+
+def _book_out(book: Course, chapter_count: int) -> BookOut:
+    return BookOut.model_validate(book).model_copy(update={"chapter_count": chapter_count})
+
+
+@router.get("/books")
+def list_books(
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> BookListResponse:
+    rows = db.execute(select(Course, _chapter_counts()).where(Course.deleted_at.is_(None)).order_by(
+        Course.sort_order, Course.created_at, Course.id,
+    ))
+    return BookListResponse(items=[_book_out(book, count) for book, count in rows])
+
+
+@router.post("/books", status_code=status.HTTP_201_CREATED)
+def create_book(
+    payload: BookCreateRequest,
+    auth: AuthContext = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> BookOut:
+    book = Course(slug=payload.slug or f"book-{uuid4().hex}", **payload.model_dump(exclude={"slug"}))
+    db.add(book)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise ApiError(409, "SLUG_CONFLICT", "这个书籍地址已被使用。") from exc
+    record_audit(db, actor_id=auth.user.id, action="book.create", object_type="book",
+                 object_id=book.id, changes={"name": book.name, "tags": book.tags})
+    db.commit()
+    return _book_out(book, 0)
+
+
+@router.patch("/books/{book_id}")
+def update_book(
+    book_id: str,
+    payload: BookUpdateRequest,
+    auth: AuthContext = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> BookOut:
+    fields = payload.model_dump(exclude={"expected_version"}, exclude_none=True, exclude_unset=True)
+    if not fields:
+        raise ApiError(422, "EMPTY_PATCH", "请至少填写一项修改。")
+    try:
+        book = db.scalar(
+            update(Course).where(
+                Course.id == book_id, Course.deleted_at.is_(None), Course.version == payload.expected_version,
+            ).values(**fields, version=Course.version + 1, updated_at=utcnow()).returning(Course)
+        )
+    except IntegrityError as exc:
+        db.rollback()
+        raise ApiError(409, "SLUG_CONFLICT", "这个书籍地址已被使用。") from exc
+    if book is None:
+        current = db.scalar(select(Course.version).where(Course.id == book_id, Course.deleted_at.is_(None)))
+        if current is None:
+            raise ApiError(404, "NOT_FOUND", "书籍不存在或已删除。")
+        raise ApiError(409, "VERSION_CONFLICT", "书籍已被其他管理员修改，请刷新后重试。",
+                       {"current_version": current})
+    count = db.scalar(select(_chapter_counts()).select_from(Course).where(Course.id == book_id))
+    record_audit(db, actor_id=auth.user.id, action="book.update", object_type="book",
+                 object_id=book.id, changes=fields)
+    db.commit()
+    return _book_out(book, count or 0)
+
+
+@router.delete("/books/{book_id}")
+def delete_book(
+    book_id: str,
+    auth: AuthContext = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> StatusOkResponse:
+    book = db.scalar(select(Course).where(Course.id == book_id, Course.deleted_at.is_(None)).with_for_update())
+    if book is None:
+        raise ApiError(404, "NOT_FOUND", "书籍不存在或已删除。")
+    if db.scalar(select(Chapter.id).where(Chapter.course_id == book_id, Chapter.deleted_at.is_(None)).limit(1)):
+        raise ApiError(409, "BOOK_NOT_EMPTY", "书中还有章节，请先移动或删除章节。")
+    # Deleted chapters can still be referenced by document history. Keep their original parent row.
+    book.deleted_at = utcnow()
+    book.visible = False
+    book.version += 1
+    record_audit(db, actor_id=auth.user.id, action="book.delete", object_type="book", object_id=book.id)
+    db.commit()
+    return StatusOkResponse()
+
+
 # --- Chapter Endpoints ---
 
 
@@ -775,14 +883,16 @@ def create_chapter(
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> ChapterOut:
+    books = select(Course).where(Course.deleted_at.is_(None))
     if payload.course_id is not None:
-        course = db.execute(select(Course).where(Course.id == payload.course_id)).scalar_one_or_none()
-        if course is None:
-            raise ApiError(422, "INVALID_COURSE", "Course does not exist")
-    else:
-        course = db.execute(select(Course).order_by(Course.created_at.asc())).scalars().first()
-        if course is None:
-            raise ApiError(422, "NO_COURSE", "No course available; run seed first")
+        books = books.where(Course.id == payload.course_id)
+    elif payload.parent_id is not None:
+        books = books.where(Course.id == select(Chapter.course_id).where(
+            Chapter.id == payload.parent_id, Chapter.deleted_at.is_(None),
+        ).scalar_subquery())
+    course = db.scalar(books.order_by(Course.sort_order, Course.created_at, Course.id).limit(1).with_for_update())
+    if course is None:
+        raise ApiError(422, "INVALID_COURSE", "请先选择有效的书籍。")
 
     all_chapters = db.execute(
         select(Chapter).where(Chapter.course_id == course.id, Chapter.deleted_at.is_(None))
@@ -833,22 +943,29 @@ def update_chapter(
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> ChapterOut:
-    chapter = db.execute(
-        select(Chapter).where(Chapter.id == chapter_id, Chapter.deleted_at.is_(None))
-    ).scalar_one_or_none()
-    if chapter is None:
+    origin = db.scalar(select(Chapter.course_id).where(Chapter.id == chapter_id, Chapter.deleted_at.is_(None)))
+    if origin is None:
         raise ApiError(404, "NOT_FOUND", "Chapter not found")
-
+    target = payload.course_id if payload.course_id is not None else origin
+    # Serialize moves touching either tree. Acquire locks in the same order for moves in opposite directions.
+    locked = set(db.scalars(select(Course.id).where(
+        Course.id.in_({origin, target}), Course.deleted_at.is_(None),
+    ).order_by(Course.id).with_for_update()))
+    if target not in locked:
+        raise ApiError(422, "INVALID_COURSE", "目标书籍不存在或已删除。")
+    all_chapters = db.scalars(select(Chapter).where(
+        Chapter.course_id.in_(locked), Chapter.deleted_at.is_(None),
+    ).order_by(Chapter.id).with_for_update()).all()
+    chapter_map = {ch.id: ch for ch in all_chapters}
+    chapter = chapter_map.get(chapter_id)
+    if chapter is None or chapter.course_id != origin:
+        raise ApiError(409, "VERSION_CONFLICT", "章节位置已改变，请刷新后重试。")
     provided = payload.model_fields_set
-    if "parent_id" in provided and payload.parent_id != chapter.parent_id:
-        all_chapters = db.execute(
-            select(Chapter).where(Chapter.course_id == chapter.course_id, Chapter.deleted_at.is_(None))
-        ).scalars().all()
-        chapter_map = {c.id: c for c in all_chapters}
-
+    if target != origin or ("parent_id" in provided and payload.parent_id != chapter.parent_id):
         if payload.parent_id is not None:
-            if payload.parent_id not in chapter_map:
-                raise ApiError(422, "INVALID_PARENT", "Parent chapter does not exist in this course")
+            parent = chapter_map.get(payload.parent_id)
+            if parent is None or parent.course_id != target:
+                raise ApiError(422, "INVALID_PARENT", "上级章节必须属于目标书籍。")
             if is_chapter_descendant(payload.parent_id, chapter.id, chapter_map):
                 raise ApiError(422, "CHAPTER_CYCLE", "Cannot set chapter parent to itself or its descendant")
             new_parent_depth = chapter_depth(payload.parent_id, chapter_map)
@@ -859,6 +976,14 @@ def update_chapter(
                     "CHAPTER_DEPTH_EXCEEDED",
                     f"Chapter hierarchy cannot exceed {MAX_CHAPTER_DEPTH} levels",
                 )
+        if target != origin:
+            moving = get_descendant_chapter_ids(chapter.id, chapter_map, set(chapter_map))
+            for cid in moving:
+                ch = chapter_map[cid]
+                ch.course_id = target
+                if cid != chapter.id:
+                    ch.version += 1
+                    ch.updated_at = utcnow()
         chapter.parent_id = payload.parent_id
 
     if "title" in provided and payload.title is not None:
@@ -878,6 +1003,7 @@ def update_chapter(
         object_id=chapter.id,
         changes={
             "title": chapter.title,
+            "course_id": chapter.course_id,
             "sort_order": chapter.sort_order,
             "visible": chapter.visible,
             "parent_id": chapter.parent_id,
@@ -894,7 +1020,7 @@ def delete_chapter(
     db: Session = Depends(get_db),
 ) -> ChapterDeleteResponse:
     chapter = db.execute(
-        select(Chapter).where(Chapter.id == chapter_id, Chapter.deleted_at.is_(None))
+        select(Chapter).where(Chapter.id == chapter_id, Chapter.deleted_at.is_(None)).with_for_update()
     ).scalar_one_or_none()
     if chapter is None:
         raise ApiError(404, "NOT_FOUND", "Chapter not found")

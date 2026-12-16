@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -27,17 +28,53 @@ class SeedError(RuntimeError):
     pass
 
 
-DEFAULT_COURSE_NAME = "无人机从 0 到 1"
-DEFAULT_COURSE_SLUG = "drone-from-zero"
-DEFAULT_COURSE_DESC = "从零开始认识无人机、完成硬件组装、配置飞控与固件、仿真调试到安全飞行测试的完整教程。"
+@dataclass(frozen=True)
+class DemoBook:
+    slug: str
+    name: str
+    chapter: str
+    description: str
+    tags: tuple[str, ...]
 
-DEFAULT_CHAPTERS: list[tuple[str, int]] = [
-    ("认识无人机", 10),
-    ("硬件组装", 20),
-    ("飞控与固件", 30),
-    ("仿真与调试", 40),
-    ("飞行测试", 50),
-]
+
+# The book names match the legacy root chapters and the demo documents' topic keys.
+DRONE_TOPIC = "从 0 到 1 无人机"
+DEMO_BOOKS = (
+    DemoBook("drone-from-zero", "认识无人机", "结构、原理与选型",
+             "从四旋翼的结构与飞行原理入手，了解不同部件如何协同工作。", (DRONE_TOPIC, "入门基础", "硬件")),
+    DemoBook("drone-hardware", "硬件组装", "机架、动力与电源",
+             "认识机架与动力系统，结合整机组装笔记理解各部件之间的关系。", (DRONE_TOPIC, "硬件", "实践")),
+    DemoBook("drone-firmware", "飞控与固件", "PX4 与地面站",
+             "了解 PX4 固件与地面站的关系，查阅配置说明和问题记录。", (DRONE_TOPIC, "PX4", "硬件")),
+    DemoBook("drone-simulation", "仿真与调试", "Gazebo 仿真环境",
+             "在虚拟环境中学习 PX4 仿真、调试与日志分析。", (DRONE_TOPIC, "PX4", "仿真")),
+    DemoBook("drone-flight", "飞行测试", "检查单与测试记录",
+             "查阅测试前的检查单与飞行记录，了解常见问题和复盘方法。", (DRONE_TOPIC, "实践", "安全")),
+)
+
+
+def ensure_demo_books(db: Session, now: datetime) -> tuple[dict[str, Chapter], int]:
+    """Create the demo shelf only on first setup. Never restore removed or renamed chapters on restart."""
+    if db.scalar(select(Course.id).limit(1)) is not None:
+        rows = db.execute(
+            select(Course.slug, Chapter).join(Chapter, Chapter.course_id == Course.id)
+            .where(Course.deleted_at.is_(None), Chapter.deleted_at.is_(None), Chapter.parent_id.is_(None))
+        )
+        by_key = {(slug, ch.title): ch for slug, ch in rows}
+        return {
+            book.name: by_key[(book.slug, book.chapter)] for book in DEMO_BOOKS
+            if (book.slug, book.chapter) in by_key
+        }, 0
+
+    chapters = {}
+    for index, book in enumerate(DEMO_BOOKS, 1):
+        course = Course(name=book.name, slug=book.slug, description=book.description, tags=list(book.tags),
+                        sort_order=index * 10, created_at=now, updated_at=now)
+        chapter = Chapter(course=course, title=book.chapter, sort_order=index * 10, created_at=now, updated_at=now)
+        db.add(chapter)
+        chapters[book.name] = chapter
+    db.flush()
+    return chapters, len(chapters)
 
 DEFAULT_BOARD_NAME = "无人机项目"
 
@@ -176,46 +213,9 @@ def seed_database(db: Session, settings: Settings) -> dict[str, Any]:
     else:
         first_admin_id = _seed_password_admins(db, settings, now, summary)
 
-    # Default course
-    course = db.execute(select(Course).where(Course.slug == DEFAULT_COURSE_SLUG)).scalar_one_or_none()
-    if course is None:
-        course = Course(
-            name=DEFAULT_COURSE_NAME,
-            slug=DEFAULT_COURSE_SLUG,
-            description=DEFAULT_COURSE_DESC,
-            visible=True,
-            version=1,
-            created_at=now,
-            updated_at=now,
-        )
-        db.add(course)
-        db.flush()
-        summary["course_created"] = True
-
-    # Default chapters (idempotent by course_id + parent_id IS NULL + title)
-    for title, sort_order in DEFAULT_CHAPTERS:
-        existing_ch = db.execute(
-            select(Chapter).where(
-                Chapter.course_id == course.id,
-                Chapter.parent_id.is_(None),
-                Chapter.title == title,
-                Chapter.deleted_at.is_(None),
-            )
-        ).scalar_one_or_none()
-        if existing_ch is None:
-            db.add(
-                Chapter(
-                    course_id=course.id,
-                    parent_id=None,
-                    title=title,
-                    sort_order=sort_order,
-                    visible=True,
-                    version=1,
-                    created_at=now,
-                    updated_at=now,
-                )
-            )
-            summary["chapters_created"] += 1
+    _, created = ensure_demo_books(db, now)
+    summary["course_created"] = bool(created)
+    summary["chapters_created"] = created
 
     # Default shared board
     board = db.execute(
@@ -260,8 +260,6 @@ def seed_database(db: Session, settings: Settings) -> dict[str, Any]:
         db.add(
             SiteSetting(
                 id="default",
-                site_name=DEFAULT_COURSE_NAME,
-                site_description=DEFAULT_COURSE_DESC,
                 display_settings={},
                 updated_by=first_admin_id,
                 updated_at=now,

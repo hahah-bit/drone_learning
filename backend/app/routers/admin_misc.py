@@ -30,8 +30,8 @@ def _get_or_create_settings(db: Session) -> SiteSetting:
     if row is None:
         row = SiteSetting(
             id=DEFAULT_SETTING_ID,
-            site_name="无人机从 0 到 1",
-            site_description="无人机从 0 到 1 教程与资源知识库",
+            site_name="学习书架",
+            site_description="按主题浏览书籍、教程与实践记录。",
             display_settings={},
             updated_at=utcnow(),
         )
@@ -48,8 +48,8 @@ def get_site_settings(
     row = db.execute(select(SiteSetting).where(SiteSetting.id == DEFAULT_SETTING_ID)).scalar_one_or_none()
     if row is None:
         return SiteSettingsOut(
-            site_name="无人机从 0 到 1",
-            site_description="无人机从 0 到 1 教程与资源知识库",
+            site_name="学习书架",
+            site_description="按主题浏览书籍、教程与实践记录。",
             display_settings={},
             updated_at=None,
         )

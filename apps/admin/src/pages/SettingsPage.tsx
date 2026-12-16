@@ -158,7 +158,7 @@ export function SettingsPage() {
                   value={siteName}
                   onChange={(e) => setSiteName(e.target.value)}
                   disabled={savingSettings}
-                  placeholder="例如：无人机从 0 到 1"
+                  placeholder="例如，学习书架"
                 />
               </div>
 
@@ -173,16 +173,16 @@ export function SettingsPage() {
                   value={siteDescription}
                   onChange={(e) => setSiteDescription(e.target.value)}
                   disabled={savingSettings}
-                  placeholder="简要说明本教程网站的学习路线与内容定位"
+                  placeholder="简要介绍书架收录的主题与内容"
                 />
               </div>
 
               <h3>首页展示</h3>
               {selectable.error && <ErrorState message="读取公开内容失败" onRetry={() => selectable.refetch()} />}
               <div className="form-group">
-                <label className="form-label" htmlFor="featured-tutorial">开始阅读时打开</label>
+                <label className="form-label" htmlFor="featured-tutorial">首页优先展示的教程</label>
                 <select className="input" id="featured-tutorial" value={featuredTutorial} onChange={e => setTutorial(e.target.value)}>
-                  <option value="">按章节顺序打开第一篇教程</option>
+                  <option value="">按书籍和章节顺序展示</option>
                   {selectable.data?.filter(doc => doc.type === "workflow").map(doc =>
                     <option key={doc.slug} value={doc.slug}>{doc.title}</option>)}
                 </select>

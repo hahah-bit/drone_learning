@@ -330,7 +330,7 @@ def get_public_chapter_ids(db: Session) -> tuple[set[str], dict[str, Chapter], d
     - its course exists and course.visible is True
     - every ancestor chapter up to root exists, is not deleted, and is visible.
     """
-    courses = db.execute(select(Course).where(Course.visible.is_(True))).scalars().all()
+    courses = db.scalars(select(Course).where(Course.visible.is_(True), Course.deleted_at.is_(None))).all()
     visible_courses = {c.id: c for c in courses}
 
     chapters = db.execute(select(Chapter).where(Chapter.deleted_at.is_(None))).scalars().all()

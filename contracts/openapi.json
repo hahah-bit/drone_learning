@@ -267,6 +267,22 @@
       }
      },
      {
+      "name": "course_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Course Id"
+      }
+     },
+     {
       "name": "issue_status",
       "in": "query",
       "required": false,
@@ -635,6 +651,22 @@
         }
        ],
        "title": "Chapter Id"
+      }
+     },
+     {
+      "name": "course_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Course Id"
       }
      },
      {
@@ -1173,6 +1205,158 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/DocumentStatusChangeResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/books": {
+   "get": {
+    "tags": [
+     "admin-content"
+    ],
+    "summary": "List Books",
+    "operationId": "list_books_api_v1_admin_books_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BookListResponse"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "admin-content"
+    ],
+    "summary": "Create Book",
+    "operationId": "create_book_api_v1_admin_books_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BookCreateRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BookOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/books/{book_id}": {
+   "patch": {
+    "tags": [
+     "admin-content"
+    ],
+    "summary": "Update Book",
+    "operationId": "update_book_api_v1_admin_books__book_id__patch",
+    "parameters": [
+     {
+      "name": "book_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Book Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BookUpdateRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BookOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "admin-content"
+    ],
+    "summary": "Delete Book",
+    "operationId": "delete_book_api_v1_admin_books__book_id__delete",
+    "parameters": [
+     {
+      "name": "book_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Book Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StatusOkResponse"
         }
        }
       }
@@ -3362,6 +3546,41 @@
      }
     }
    }
+  },
+  "/api/v1/admin/sag2/chat/stream": {
+   "post": {
+    "tags": [
+     "admin-sag2"
+    ],
+    "summary": "Chat Stream",
+    "description": "Progress events are operational metadata only. Release connections during long model calls.",
+    "operationId": "chat_stream_api_v1_admin_sag2_chat_stream_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Question"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -4346,6 +4565,65 @@
       "type": "integer",
       "title": "Retrieved Count",
       "default": 0
+     },
+     "web_count": {
+      "type": "integer",
+      "title": "Web Count",
+      "default": 0
+     },
+     "thinking": {
+      "type": "string",
+      "enum": [
+       "fast",
+       "deep",
+       "continuous"
+      ],
+      "title": "Thinking",
+      "default": "fast"
+     },
+     "skill": {
+      "type": "string",
+      "enum": [
+       "auto",
+       "research",
+       "tutor",
+       "diagnose",
+       "compare"
+      ],
+      "title": "Skill",
+      "default": "auto"
+     },
+     "search_engine": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "exa",
+         "deepseek"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Search Engine"
+     },
+     "reviewed": {
+      "type": "boolean",
+      "title": "Reviewed",
+      "default": false
+     },
+     "model_calls": {
+      "type": "integer",
+      "title": "Model Calls",
+      "default": 0
+     },
+     "steps": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Steps"
      }
     },
     "type": "object",
@@ -4548,7 +4826,7 @@
      "web_search": {
       "type": "boolean",
       "title": "Web Search",
-      "default": false
+      "default": true
      }
     },
     "type": "object",
@@ -4925,6 +5203,228 @@
     ],
     "title": "Body_upload_admin_asset_api_v1_admin_assets_post"
    },
+   "BookCreateRequest": {
+    "properties": {
+     "slug": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 150,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slug"
+     },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Tags"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 150,
+      "minLength": 1,
+      "title": "Name"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Description",
+      "default": ""
+     },
+     "visible": {
+      "type": "boolean",
+      "title": "Visible",
+      "default": true
+     },
+     "sort_order": {
+      "type": "integer",
+      "maximum": 2147483647.0,
+      "minimum": -2147483648.0,
+      "title": "Sort Order",
+      "default": 0
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "BookCreateRequest"
+   },
+   "BookListResponse": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/BookOut"
+      },
+      "type": "array",
+      "title": "Items"
+     }
+    },
+    "type": "object",
+    "required": [
+     "items"
+    ],
+    "title": "BookListResponse"
+   },
+   "BookOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "description": {
+      "type": "string",
+      "title": "Description"
+     },
+     "slug": {
+      "type": "string",
+      "title": "Slug"
+     },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Tags"
+     },
+     "visible": {
+      "type": "boolean",
+      "title": "Visible"
+     },
+     "sort_order": {
+      "type": "integer",
+      "title": "Sort Order"
+     },
+     "chapter_count": {
+      "type": "integer",
+      "title": "Chapter Count",
+      "default": 0
+     },
+     "version": {
+      "type": "integer",
+      "title": "Version"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Updated At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "description",
+     "slug",
+     "tags",
+     "visible",
+     "sort_order",
+     "version",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "BookOut"
+   },
+   "BookUpdateRequest": {
+    "properties": {
+     "slug": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 150,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slug"
+     },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Tags"
+     },
+     "expected_version": {
+      "type": "integer",
+      "minimum": 1.0,
+      "title": "Expected Version"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 150,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "visible": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Visible"
+     },
+     "sort_order": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 2147483647.0,
+        "minimum": -2147483648.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sort Order"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "expected_version"
+    ],
+    "title": "BookUpdateRequest"
+   },
    "ChapterCreateRequest": {
     "properties": {
      "course_id": {
@@ -5069,6 +5569,17 @@
    },
    "ChapterUpdateRequest": {
     "properties": {
+     "course_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Course Id"
+     },
      "title": {
       "anyOf": [
        {
@@ -6816,6 +7327,17 @@
       "type": "string",
       "title": "Description"
      },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Tags"
+     },
+     "sort_order": {
+      "type": "integer",
+      "title": "Sort Order"
+     },
      "chapters": {
       "items": {
        "$ref": "#/components/schemas/PublicNavChapter"
@@ -6829,7 +7351,9 @@
      "id",
      "name",
      "slug",
-     "description"
+     "description",
+     "tags",
+     "sort_order"
     ],
     "title": "PublicNavCourse"
    },
@@ -7148,6 +7672,43 @@
       "type": "boolean",
       "title": "Web Search",
       "default": false
+     },
+     "search_engine": {
+      "type": "string",
+      "enum": [
+       "exa",
+       "deepseek"
+      ],
+      "title": "Search Engine",
+      "default": "exa"
+     },
+     "search_query": {
+      "type": "string",
+      "maxLength": 320,
+      "title": "Search Query",
+      "default": ""
+     },
+     "thinking": {
+      "type": "string",
+      "enum": [
+       "fast",
+       "deep",
+       "continuous"
+      ],
+      "title": "Thinking",
+      "default": "fast"
+     },
+     "skill": {
+      "type": "string",
+      "enum": [
+       "auto",
+       "research",
+       "tutor",
+       "diagnose",
+       "compare"
+      ],
+      "title": "Skill",
+      "default": "auto"
      }
     },
     "additionalProperties": false,

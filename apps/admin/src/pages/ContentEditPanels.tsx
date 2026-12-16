@@ -3,6 +3,7 @@ import { RefreshCw, RotateCcw, Copy, ImagePlus, FileCode, MessageSquarePlus } fr
 import { ExpandableField, AlertBanner, EmptyState, ErrorState, LoadingState, Modal, StatusBadge } from "../components";
 import { LocalDraftPayload, LocalDraftRecord } from "../lib/draftDb";
 import { formatDateTime, getErrorMessage } from "../lib/utils";
+import { BookChapterPicker } from "./BookChapterPicker";
 
 const TEMPLATES: Record<string, string> = {
   workflow: `## 前置条件\n- 硬件/系统要求：\n\n## 操作步骤\n1. \n2. \n\n## 验收标准\n- 验证结果：\n`,
@@ -102,13 +103,11 @@ export function IssueAnswerDialog({
 export function DocumentMetaForm({
   doc,
   form,
-  chapters,
   canEditSlug,
   onFieldChange,
 }: {
   doc: any;
   form: LocalDraftPayload;
-  chapters: any[];
   canEditSlug: boolean;
   onFieldChange: <K extends keyof LocalDraftPayload>(field: K, value: LocalDraftPayload[K]) => void;
 }) {
@@ -143,25 +142,7 @@ export function DocumentMetaForm({
           />
         </div>
 
-        <div className="form-group" style={{ marginBottom: 0 }}>
-          <label className="form-label" htmlFor="doc-chapter">
-            所属章节（发布前必填）
-          </label>
-          <select
-            id="doc-chapter"
-            className="input"
-            value={form.chapter_id}
-            onChange={(e) => onFieldChange("chapter_id", e.target.value)}
-          >
-            <option value="">-- 请选择章节 --</option>
-            {chapters.map((c: any) => (
-              <option key={c.id} value={c.id}>
-                {c.title}
-                {c.visible === false ? " (已隐藏)" : ""}
-              </option>
-            ))}
-          </select>
-        </div>
+        <BookChapterPicker id="doc" value={form.chapter_id} onChange={id => onFieldChange("chapter_id", id)} />
       </div>
 
       <div className="form-row" style={{ marginTop: 12 }}>

@@ -2,13 +2,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft, ArrowUp, BookOpen, Check, ChevronDown, Copy, Database,
-  History, Library, Paperclip, Plus, Square, Trash2,
+  History, Library, Paperclip, Plus, Square, Globe2, GitBranch, Brain, Sparkles,
 } from "lucide-react";
 import { api } from "@drone/api-client";
 import { renderMarkdown } from "@drone/content-renderer";
 import { useAuth } from "../auth";
-import { AlertBanner, EmptyState, ErrorState, LoadingState, Modal, PageHeader } from "../components";
-import { formatDateTime, getErrorMessage, safeUuid } from "../lib/utils";
+import { AlertBanner, ErrorState, LoadingState, Modal, PageHeader } from "../components";
+import { getErrorMessage, safeUuid } from "../lib/utils";
+import { ConversationManager, Progress, askAssistant, saveThread, threadName } from "./ConversationManager";
 import { AssistantSources, SourceLink, sagApi, useSources, type LibraryTab } from "./AssistantSources";
 import "./assistant.css";
 
@@ -16,6 +17,12 @@ const providerNames = { local: "本地检索", deepseek: "DeepSeek", openai: "Op
 type Provider = keyof typeof providerNames;
 const modes = { hybrid: "资料 + 模型", strict: "仅据资料", model: "纯模型" };
 type Mode = keyof typeof modes;
+const levels = { fast: "快速", deep: "深度思考", continuous: "持续思考" };
+type Level = keyof typeof levels;
+const skills = { auto: "自动选择", research: "资料研究", tutor: "学习指导", diagnose: "问题排查", compare: "对比选型" };
+type Skill = keyof typeof skills;
+const engines = { exa: "Exa MCP", deepseek: "DeepSeek Search" };
+type Engine = keyof typeof engines;
 interface ModelOption {
   id: Provider;
   model: string;
@@ -29,7 +36,7 @@ interface Citation {
   excerpt: string;
   section: string | null;
 }
-interface Answer {
+export interface Answer {
   answer: string;
   provider: Provider;
   model: string;
@@ -40,32 +47,31 @@ interface Answer {
   elapsed_ms?: number;
   total_tokens?: number;
   retrieved_count?: number;
+  thinking?: Level;
+  skill?: Skill;
+  steps?: string[];
+  reviewed?: boolean;
+  web_count?: number;
+  model_calls?: number;
+  search_engine?: Engine;
 }
 interface Turn extends Answer {
   question: string;
   scope?: string;
   mode?: Mode;
 }
-interface Thread {
+export interface Thread {
   id: string;
   updated: string;
   turns: Turn[];
+  title?: string;
+  pinned?: boolean;
+  archived?: boolean;
+  thinking?: Level;
+  skill?: Skill;
+  provider?: Provider;
   scope?: string;
   mode?: Mode;
-}
-
-function readThreads(prefix: string): Thread[] {
-  const items: Thread[] = [];
-  try {
-    for (const key of Object.keys(localStorage)) {
-      if (!key.startsWith(prefix) || key === prefix + "provider") continue;
-      const thread = JSON.parse(localStorage.getItem(key) || "null");
-      if (thread?.id && Array.isArray(thread.turns) && thread.turns.length) items.push(thread);
-    }
-  } catch {
-    // Storage can be unavailable in a private browser. Keep this session usable.
-  }
-  return items.sort((a, b) => b.updated.localeCompare(a.updated));
 }
 
 function citationUrl(c: Citation) {
@@ -73,7 +79,7 @@ function citationUrl(c: Citation) {
   return page && c.url && /\.pdf([?#]|$)/i.test(c.url) ? c.url.split("#")[0] + "#page=" + page[1] : c.url;
 }
 
-function Reply({ turn, retry }: { turn: Turn; retry?: () => void }) {
+function Reply({ turn, retry, fork }: { turn: Turn; retry?: () => void; fork?: () => void }) {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const references = useRef<HTMLDetailsElement>(null);
@@ -132,14 +138,25 @@ function Reply({ turn, retry }: { turn: Turn; retry?: () => void }) {
     <article className="sag-reply">
       <div className="sag-byline">
         <span className="sag-indicator" />{fallback && !turn.citations.length ? "未生成回答" : providerNames[turn.provider]}{cloud && ` · ${turn.model}`}
-        {cloud && <span className="sag-origin">{turn.citations.length ? "有资料引用" : "无资料引用"}</span>}
+        {cloud && <span className="sag-origin">{turn.reviewed ? "已复核" : turn.citations.length ? "有资料引用" : "无资料引用"}</span>}
+        {cloud && turn.skill && turn.skill !== "auto" && <span>{skills[turn.skill]}</span>}
         {turn.elapsed_ms != null && <span>{(turn.elapsed_ms / 1000).toFixed(1)} 秒</span>}
         {!!turn.total_tokens && <span>{turn.total_tokens.toLocaleString()} tokens</span>}
         <button type="button" className="sag-icon" onClick={copy} title="复制回答与来源" aria-label="复制回答与来源">
           {copied ? <Check size={14} /> : <Copy size={14} />}
         </button>
+        {fork && <button type="button" className="sag-icon" onClick={fork} title="从这轮新建分支" aria-label="从这轮新建分支">
+          <GitBranch size={14} />
+        </button>}
         {copyError && <span role="alert">复制失败，请手动选择文本</span>}
       </div>
+      {!!turn.steps?.length && <details className="sag-trace">
+        <summary>{cloud && turn.thinking ? levels[turn.thinking] : "处理记录"}
+          {turn.search_engine && " · " + engines[turn.search_engine] + " " + turn.web_count + " 条"}
+          {!!turn.model_calls && turn.model_calls > 1 && " · " + turn.model_calls + " 次模型请求"}
+        </summary>
+        <ol>{turn.steps.map((step,i) => <li key={i}>{step}</li>)}</ol>
+      </details>}
       {turn.warning && <div className="sag-warning" role="status">
         {fallback && <strong>{providerNames[turn.requested_provider!]} · </strong>}
         {turn.warning} {retry && <button type="button" onClick={retry}>重新提问</button>}
@@ -208,7 +225,13 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
   const [sending, setSending] = useState("");
   const [error, setError] = useState("");
   const [thread, setThread] = useState<Thread | null>(null);
-  const [recent, setRecent] = useState<Thread[]>([]);
+  const [thinking, setThinking] = useState<Level>("fast");
+  const [skill, setSkill] = useState<Skill>("auto");
+  const [engine, setEngine] = useState<Engine>("exa");
+  const [web, setWeb] = useState(false);
+  const [keywords, setKeywords] = useState("");
+  const [steps, setSteps] = useState<string[]>([]);
+  const online = web && effectiveMode === "hybrid";
   const pending = useRef<AbortController | null>(null);
   const transcript = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLFormElement>(null);
@@ -223,6 +246,10 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
   const introduction = enabled.length
     ? `从 ${enabled.length} 份资料中查找答案和原文出处`
     : "可导入文件、粘贴文本，或选用站内已发布的内容。";
+  const examples = scoped
+    ? ["这份资料主要讲了什么？", "请梳理重点和学习顺序"]
+    : [...new Set(enabled.map(item => item.title.trim()).filter(Boolean))].slice(0, 2)
+        .map((title, i) => i ? `怎么学《${title}》？` : `《${title}》有哪些要点？`);
 
   useEffect(() => () => pending.current?.abort(), []);
   useLayoutEffect(() => {
@@ -249,21 +276,34 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
     setThread(next);
     setQuestion("");
     setScope(next?.scope ?? "");
-    if (next?.mode) setMode(next.mode);
+    setMode(next?.mode ?? "hybrid");
+    if (next?.provider) setPreferred(next.provider);
+    setThinking(next?.thinking ?? "fast");
+    setSkill(next?.skill ?? "auto");
+    setWeb(false);
+    setKeywords("");
     setError("");
     field.current?.focus();
   }
 
-  function deleteThread(item: Thread) {
-    if (!window.confirm("从这台设备删除此对话？")) return;
+  async function remember(item: Thread) {
     try {
-      localStorage.removeItem(historyPrefix + item.id);
-      setRecent(recent.filter(t => t.id !== item.id));
-      if (thread?.id === item.id) openThread(null);
+      await saveThread(historyPrefix, item);
     } catch {
-      setError("无法删除这台设备上的对话记录");
-      setModal(null);
+      setError("本机存储不可用，本次对话仅在当前页面保留");
     }
+  }
+
+  function branch(from: Thread, index: number) {
+    const turn = from.turns[index];
+    const copy: Thread = {
+      id: safeUuid(), title: ("分支 · " + threadName(from)).slice(0, 100),
+      turns: from.turns.slice(0, index + 1), updated: new Date().toISOString(),
+      scope: turn.scope, mode: turn.mode, provider: turn.requested_provider || turn.provider,
+      thinking: turn.thinking, skill: from.skill,
+    };
+    openThread(copy);
+    void remember(copy);
   }
 
   async function send() {
@@ -273,10 +313,11 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
     pending.current = request;
     if (!active) previousTop.current = composer.current?.getBoundingClientRect().top;
     setSending(prompt);
+    setSteps([]);
     setQuestion("");
     setError("");
     const turns = thread?.turns ?? [];
-    const history = turns.slice(-4).flatMap(t => {
+    const history = turns.slice(-6).flatMap(t => {
       if ((t.scope ?? "") !== scope || (t.mode && t.mode !== effectiveMode)
         || (provider !== "local" && (t.requested_provider ?? t.provider) !== provider)) return [];
       const previous = [{ role: "user", content: t.question }];
@@ -289,26 +330,23 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
     const previous = lastTurn && (lastTurn.scope ?? "") === scope && lastTurn.mode === effectiveMode
       ? lastTurn.citations : [];
     try {
-      const reply = await api<Answer>(sagApi + "/chat", {
-        method: "POST",
-        signal: request.signal,
-        body: JSON.stringify({
-          question: prompt, provider, mode: effectiveMode, history,
-          source_ids: effectiveMode !== "model" && scope ? [scope] : undefined,
-          prior_source_ids: [...new Set(previous.map(c => c.source_id))].slice(0, 12),
-          web_search: false,
-        }),
-      });
+      const reply = await askAssistant({
+        question: prompt, provider, mode: effectiveMode, history,
+        source_ids: effectiveMode !== "model" && scope ? [scope] : undefined,
+        prior_source_ids: [...new Set(previous.map(c => c.source_id).filter(id => !id.startsWith("web:")))].slice(0, 12),
+        web_search: online, search_engine: engine, search_query: online ? keywords.trim() : "",
+        thinking: provider === "local" ? "fast" : thinking, skill,
+      }, request.signal, step => setSteps(prev => [...prev, step]));
+      if (request.signal.aborted) return;
       const next: Thread = {
-        id: thread?.id ?? safeUuid(), updated: new Date().toISOString(), scope, mode,
+        ...thread, id: thread?.id ?? safeUuid(), updated: new Date().toISOString(), scope, mode,
+        thinking, skill, provider, archived: false,
         turns: [...turns, { question: prompt, scope, mode: effectiveMode, ...reply }],
       };
       setThread(next);
-      try {
-        localStorage.setItem(historyPrefix + next.id, JSON.stringify(next));
-      } catch {
-        setError("本机存储不可用，本次对话仅在当前页面保留");
-      }
+      setKeywords("");
+      setWeb(false);
+      await remember(next);
     } catch (err) {
       setQuestion(prompt);
       if (!request.signal.aborted) setError(getErrorMessage(err, "回答生成失败，请检查模型配置并重试"));
@@ -320,14 +358,12 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
 
   return (
     <div className="sag">
-      <PageHeader title={library ? "SAG2 知识库" : "SAG2 助手"} actions={library ? (
+      <PageHeader title={library ? "知识库" : "无所不知得范爸爸"} actions={library ? (
         <button type="button" className="btn" onClick={() => setLibrary(null)}><ArrowLeft size={16} /> 返回对话</button>
       ) : (
         <>
-          <button type="button" className="sag-action" disabled={!!sending} onClick={() => {
-            setRecent(readThreads(historyPrefix));
-            setModal("history");
-          }}><History size={16} /> 历史对话</button>
+          <button type="button" className="sag-action" disabled={!!sending} onClick={() => setModal("history")}>
+            <History size={16} /> 管理对话</button>
           <button type="button" className="btn" onClick={() => setLibrary("library")} disabled={!!sending}>
             <Library size={16} /> 知识库
           </button>
@@ -342,30 +378,33 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
       ) : library ? (
         <AssistantSources initialTab={library} sources={sources.data} askSource={id => {
           setScope(id);
-          if (mode === "model") setMode("hybrid");
+          setMode("strict");
+          setWeb(false);
+          setKeywords("");
           setThread(null);
           setQuestion("");
           setLibrary(null);
         }} />
       ) : (
         <section className={`sag-chat ${active ? "sag-active" : ""}`}>
+          {thread && <button className="sag-thread-title" title="管理对话" disabled={!!sending} onClick={() => setModal("history")}>
+            <span>{threadName(thread)}</span><ChevronDown size={13} />
+          </button>}
           <div className="sag-log" ref={transcript} role="log" aria-label="问答记录">
             {active ? (
               <div className="sag-stream">
                 {thread?.turns.map((turn, index) => (
                   <div key={thread.id + index} className="sag-turn">
                     <div className="sag-question">{turn.question}</div>
-                    <Reply turn={turn} retry={!sending && !question && index === thread.turns.length - 1
+                    <Reply turn={turn} fork={!sending ? () => branch(thread, index) : undefined}
+                      retry={!sending && !question && index === thread.turns.length - 1
                       ? () => { setQuestion(turn.question); field.current?.focus(); } : undefined} />
                   </div>
                 ))}
                 {sending && (
                   <div className="sag-turn">
                     <div className="sag-question">{sending}</div>
-                    <p className="sag-wait"><span className="sag-indicator" />
-                      {provider === "local" ? "正在检索资料…" : effectiveMode === "model"
-                        ? `正在请求 ${providerNames[provider]}…` : `正在检索资料并请求 ${providerNames[provider]}…`}
-                    </p>
+                    <Progress steps={steps} />
                   </div>
                 )}
               </div>
@@ -376,11 +415,10 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
                 <p title={scoped?.title}>{effectiveMode === "model" ? "直接向模型提问，不检索知识库" :
                   scoped ? `当前检索范围 · ${scoped.title}` : introduction}</p>
                 {enabled.length > 0 && effectiveMode !== "model" && <div className="sag-prompts">
-                  {(scoped ? ["这份资料主要讲了什么？", "请梳理重点和学习顺序"] :
-                    ["从零开始学无人机要准备什么？", "PX4 仿真有哪些入门资料？"]).map(example =>
-                    <button className="btn" type="button" key={example} onClick={() => {
+                  {examples.map(example =>
+                    <button className="btn" type="button" key={example} title={example} onClick={() => {
                       setQuestion(example); field.current?.focus();
-                    }}>{example}</button>)}
+                    }}><span>{example}</span></button>)}
                 </div>}
               </div>
             )}
@@ -392,7 +430,7 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
             {settings.data && !availableModel && <AlertBanner kind="warning" message="选定的模型当前不可用，请切换模型。" />}
             <form className="sag-composer" ref={composer} onSubmit={e => { e.preventDefault(); void send(); }}>
               <textarea ref={field} value={question} rows={2} maxLength={4000} readOnly={!!sending}
-                aria-label="向 SAG2 提问" placeholder={thread ? "继续提问…" : "输入问题，Shift + Enter 换行"}
+                aria-label="向无所不知得范爸爸提问" placeholder={thread ? "继续提问…" : "输入问题，Shift + Enter 换行"}
                 onChange={e => setQuestion(e.target.value)}
                 onKeyDown={e => {
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
@@ -400,6 +438,33 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
                     void send();
                   }
                 }} />
+              {online && <div className="sag-search-config">
+                <select disabled={!!sending} aria-label="搜索服务" value={engine} onChange={e => setEngine(e.target.value as Engine)}>
+                  <option value="exa">Exa MCP</option>
+                  <option value="deepseek" disabled={!settings.data?.providers.some(p => p.id === "deepseek" && p.configured)}>DeepSeek Search</option>
+                </select>
+                <input aria-label="公开检索词" type="search" maxLength={320} value={keywords} disabled={!!sending}
+                  placeholder="可选，留空会提交本轮问题" onChange={e => setKeywords(e.target.value)} />
+              </div>}
+              {provider !== "local" && <div className="sag-tool-row">
+                <div className="sag-segment sag-depth" role="group" aria-label="思考模式">
+                  {Object.entries(levels).map(([level, label]) =>
+                    <button key={level} type="button" disabled={!!sending} aria-pressed={thinking === level}
+                      onClick={() => setThinking(level as Level)}>
+                      {level === "continuous" && <Brain size={13} />}{label}
+                    </button>)}
+                </div>
+                <label className="sag-skill">
+                  <Sparkles size={13} />
+                  <select aria-label="回答技能" value={skill} disabled={!!sending} onChange={e => setSkill(e.target.value as Skill)}>
+                    {Object.entries(skills).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
+                  </select>
+                </label>
+                {effectiveMode === "hybrid" && <button type="button" className="sag-action sag-network"
+                  aria-pressed={online} disabled={!!sending} onClick={() => setWeb(on => !on)}>
+                  <Globe2 size={14} />联网搜索
+                </button>}
+              </div>}
               <div className="sag-bar">
                 <button type="button" className="sag-icon" aria-label="添加资料" title="添加资料" disabled={!!sending}
                   onClick={() => setLibrary("import")}><Paperclip size={17} /></button>
@@ -413,7 +478,7 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
                   <ChevronDown size={13} />
                 </label>}
                 {provider !== "local" && <select className="sag-mode" value={mode} aria-label="回答方式" disabled={!!sending}
-                  onChange={e => setMode(e.target.value as Mode)}>
+                  onChange={e => { setMode(e.target.value as Mode); setWeb(false); }}>
                   {Object.entries(modes).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                 </select>}
                 <button type="button" className="sag-action sag-model" disabled={!!sending || !settings.data} onClick={() => setModal("models")}
@@ -427,7 +492,8 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
             </form>
             {provider !== "local" && <p className="sag-disclosure">
               {effectiveMode === "model" ? "本轮与近期对话" : "本轮与近期对话、命中的资料片段"}会发送给 {providerNames[provider]}。
-              {mode === "hybrid" && "模型补充会单独标注。"}
+              {online && (keywords.trim() ? "检索词" : "本轮问题") + "会发给 " + engines[engine] + "，仅本轮有效。"}
+              {thinking === "continuous" && "持续思考会额外请求模型复核，耗时与用量会增加。"}
             </p>}
             {!enabled.length && (
               <div className="sag-onboarding">
@@ -443,6 +509,7 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
           <button type="button" key={p.id} className="sag-row sag-choice" aria-pressed={p.id === provider}
             disabled={!p.configured} onClick={() => {
               setPreferred(p.id);
+              setWeb(false);
               try { localStorage.setItem(preferenceKey, p.id); } catch { /* session only */ }
               setModal(null);
             }}>
@@ -457,20 +524,8 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
           在服务器的 .env 中配置 DEEPSEEK_API_KEY 或 OPENAI_API_KEY 后重启服务。选择云端模型会将提问、近期对话及检索片段发送给对应服务商。
         </p>
       </Modal>
-      <Modal open={modal === "history"} onClose={() => setModal(null)} title="本机历史对话">
-        {!recent.length && <EmptyState title="暂无对话" />}
-        {recent.map(item => (
-          <div className="sag-row" key={item.id}>
-            <button type="button" className="sag-row-copy sag-open" onClick={() => openThread(item)}>
-              <strong>{item.turns[0].question}</strong>
-              <span>{formatDateTime(item.updated)} · {item.turns.length} 轮问答</span>
-            </button>
-            <button type="button" className="sag-icon" aria-label="删除对话" onClick={() => deleteThread(item)}>
-              <Trash2 size={15} />
-            </button>
-          </div>
-        ))}
-      </Modal>
+      {modal === "history" && <ConversationManager prefix={historyPrefix} current={thread}
+        open={openThread} sync={setThread} close={() => setModal(null)} />}
     </div>
   );
 }

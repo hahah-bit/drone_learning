@@ -54,12 +54,17 @@ class UserSession(Base):
 
 
 class Course(Base):
+    """A book on the public shelf. Keep the existing FK and stable chapter URLs."""
+
     __tablename__ = "courses"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     slug: Mapped[str] = mapped_column(String(150), unique=True, nullable=False, index=True)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    tags: Mapped[list[str]] = mapped_column(JSON, default=list, server_default=text("'[]'"), nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"), nullable=False)
+    deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     visible: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False)
@@ -433,8 +438,8 @@ class SiteSetting(Base):
     __tablename__ = "site_settings"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default="default")
-    site_name: Mapped[str] = mapped_column(String(150), default="无人机从 0 到 1", nullable=False)
-    site_description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    site_name: Mapped[str] = mapped_column(String(150), default="学习书架", nullable=False)
+    site_description: Mapped[str] = mapped_column(Text, default="按主题浏览书籍、教程与实践记录。", nullable=False)
     display_settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     updated_by: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=False)

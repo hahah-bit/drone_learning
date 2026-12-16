@@ -10,7 +10,7 @@ import {
 
 export const metadata: Metadata = {
   title: "问题与解决",
-  description: "无人机搭建、仿真与调试过程中的常见问题、原因分析与验证方案。",
+  description: "按解决状态浏览各主题的常见问题、原因分析与验证方案。",
 };
 
 const ISSUE_STATUS_OPTIONS = [
@@ -76,7 +76,7 @@ export default async function IssuesPage({
       <header className="page-header">
         <h1 className="page-title">问题与解决</h1>
         <p className="page-subtitle">
-          记录搭建、配置与调试中的真实故障现象、排查过程与已验证的解决方式。
+          查阅问题现象、排查过程与已验证的解决方式。
         </p>
       </header>
 

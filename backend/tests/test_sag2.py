@@ -28,7 +28,7 @@ def test_admin_only_ingestion_dedup_selection_and_removal(client, admin1_client,
     assert client.post(f"{BASE}/chat", json={"question": "资料"}).status_code == 401
     assert editor.post(f"{BASE}/chat", json={"question": "资料"}).status_code == 403
     editor.headers.update(headers)
-    assert editor.post(f"{BASE}/chat", json={"question": "资料", "web_search": True}).status_code == 501
+    assert editor.post(f"{BASE}/chat", json={"question": "资料", "web_search": True}).status_code == 422
     assert editor.post(f"{BASE}/chat", json={"question": "   "}).status_code == 422
     text = "# 实验记录\n\n观察记录标注日期和时间，归档编号是 ARCHIVE-2026。"
     uploaded = editor.post(
@@ -417,3 +417,80 @@ def test_local_answer_selects_an_intact_english_sentence(admin1_client):
     result = editor.post(f"{BASE}/chat", json={"question": "Cloudberry"}).json()
     assert result["citations"][0]["excerpt"] == sentence
     assert result["answer"] == sentence + " [1]"
+
+
+def test_continuous_with_stream_and_search_uses_fresh_evidence_only(configured_chat, monkeypatch):
+    from app.services.sag_tools import WebResult
+    editor, post, _ = configured_chat
+    search = Mock(return_value=[WebResult("教材", "https://example.org/book", "图书馆的索引页可以定位出版记录。", "2026-05-10")])
+    monkeypatch.setattr("app.services.sag_answer.search_web", search)
+    first = _completion(claims=[{"text": "先查索引。", "sources": [1]}], tokens=120)
+    second = _completion(claims=[{"text": "查阅索引页即可定位出版记录。", "sources": [1]}], tokens=169)
+    post.side_effect = [first, second]
+    response = editor.post(f"{BASE}/chat/stream", json={
+        "provider": "deepseek", "thinking": "continuous", "skill": "research",
+        "web_search": True, "search_query": "图书馆", "question": "从哪里获得出版记录？", "source_ids": [],
+        "history": [{"role": "assistant", "content": "不应发往搜索服务"}],
+    })
+    assert response.status_code == 200
+    events = [json.loads(line) for line in response.text.splitlines() if line]
+    assert events[-1]["type"] == "answer"
+    data = events[-1]["data"]
+    assert all(e["type"] == "step" for e in events[:-1])
+    assert data["steps"] == [e["data"] for e in events[:-1]]
+    assert data["reviewed"] and data["total_tokens"] == 289 and data["web_count"] == 1
+    assert data["citations"][0]["url"] == "https://example.org/book"
+    assert data["model_calls"] == 2 and "出版记录" in data["answer"]
+    assert "dummy-test-key" not in response.text
+    assert search.call_args.args[:3] == ("图书馆", "exa", "research")
+    calls = [call.kwargs["json"] for call in post.call_args_list]
+    assert calls[0]["thinking"]["type"] == "enabled" and calls[0]["reasoning_effort"] == "max"
+    assert calls[1]["reasoning_effort"] == "high"
+    assert "先查索引" in json.loads(calls[1]["messages"][1]["content"])["draft"]
+    assert len(editor.get(f"{BASE}/sources").json()["items"]) == 1
+
+
+def test_search_failures_disclosed_and_not_forwarded(configured_chat, monkeypatch):
+    editor, post, _ = configured_chat
+    search = Mock(side_effect=TimeoutError("sensitive-internal-information"))
+    monkeypatch.setattr("app.services.sag_answer.search_web", search)
+    post.return_value = _completion(supplement="需要更多信息。")
+    result = editor.post(f"{BASE}/chat", json={
+        "provider": "deepseek", "question": "无法获取晨报", "web_search": True, "thinking": "deep",
+    }).json()
+    assert result["web_count"] == 0 and result["skill"] == "diagnose"
+    assert "Exa MCP" in result["warning"] and "sensitive" not in str(result)
+    assert result["model_calls"] == 1 and "sensitive" not in str(post.call_args)
+    assert post.call_args.kwargs["json"]["reasoning_effort"] == "high"
+
+
+def test_review_failure_keeps_first_answer(configured_chat):
+    editor, post, _ = configured_chat
+    post.side_effect = [_completion(supplement="第一轮回答"), httpx.ReadTimeout("timeout")]
+    result = editor.post(f"{BASE}/chat", json={
+        "provider": "deepseek", "mode": "model", "thinking": "continuous", "question": "如何入门？",
+    }).json()
+    assert result["answer"] == "第一轮回答" and not result["reviewed"]
+    assert "复核未完成" in result["warning"] and result["skill"] == "tutor"
+
+
+def test_no_search_in_pure_or_strict_mode_and_no_credential_queries(configured_chat, monkeypatch):
+    editor, post, _ = configured_chat
+    search = Mock()
+    monkeypatch.setattr("app.services.sag_answer.search_web", search)
+    base = {"question": "归档编号", "provider": "deepseek", "web_search": True}
+    for extra in ({"mode": "strict"}, {"mode": "model"}, {"search_query": "token=12345"}):
+        assert editor.post(f"{BASE}/chat", json={**base, **extra}).status_code == 422
+    post.assert_not_called()
+    search.assert_not_called()
+
+
+def test_exa_mcp_result_parser_rejects_unusable_urls():
+    from app.services.sag_tools import parse_exa, _clean
+    results = _clean(parse_exa(
+        "Title: Guide\nURL: https://example.org/guide\nPublished: 2026-12-10\nHighlights:\nUseful public documentation.\n"
+        "Title: Duplicate\nURL: https://example.org/guide#anchor\nText: Another excerpt in the same book.\n"
+        "Title: Private\nURL: https://127.0.0.1/guide\nText: This URL is not a public source.\n"
+        "Title: Invalid\nURL: javascript:alert()\nText: This URL cannot be a source.\n"
+    ))
+    assert len(results) == 1 and results[0].title == "Guide" and results[0].date == "2026-12-10"

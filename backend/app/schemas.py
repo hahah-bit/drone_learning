@@ -130,6 +130,8 @@ class PublicNavCourse(BaseModel):
     name: str
     slug: str
     description: str
+    tags: list[str]
+    sort_order: int
     chapters: list[PublicNavChapter] = Field(default_factory=list)
 
 
@@ -445,7 +447,59 @@ class DocumentDeleteResponse(BaseModel):
     version: int
 
 
-# --- Chapters ---
+# --- Books and chapters ---
+
+
+class _BookInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    slug: str | None = Field(None, min_length=1, max_length=150)
+    tags: list[str] = Field(default_factory=list)
+
+    @field_validator("slug")
+    @classmethod
+    def check_slug(cls, v: str | None) -> str | None:
+        return _validate_slug(v) if v is not None else None
+
+    @field_validator("tags")
+    @classmethod
+    def check_tags(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(_validate_tags(v)))
+
+
+class BookUpdateRequest(_BookInput):
+    expected_version: int = Field(ge=1)
+    name: str | None = Field(None, min_length=1, max_length=150)
+    description: str | None = Field(None, max_length=500)
+    visible: bool | None = None
+    sort_order: int | None = Field(None, ge=-2_147_483_648, le=2_147_483_647)
+
+
+class BookCreateRequest(_BookInput):
+    name: str = Field(min_length=1, max_length=150)
+    description: str = Field("", max_length=500)
+    visible: bool = True
+    sort_order: int = Field(0, ge=-2_147_483_648, le=2_147_483_647)
+
+
+class BookOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    description: str
+    slug: str
+    tags: list[str]
+    visible: bool
+    sort_order: int
+    chapter_count: int = 0
+    version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class BookListResponse(BaseModel):
+    items: list[BookOut]
 
 
 class ChapterCreateRequest(BaseModel):
@@ -462,6 +516,7 @@ class ChapterCreateRequest(BaseModel):
 
 
 class ChapterUpdateRequest(BaseModel):
+    course_id: str | None = None
     title: str | None = None
     sort_order: int | None = None
     visible: bool | None = None

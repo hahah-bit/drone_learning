@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { ArrowDownRight, ArrowRight, Box, Layers, Orbit, Pause, Play, Scan } from "lucide-react";
+import { ArrowLeft, ArrowRight, Box, Layers, Orbit, Pause, Play, Scan } from "lucide-react";
 import poster from "./drone-poster.png";
 import type { mountDrone } from "./droneScene";
 
@@ -52,104 +52,125 @@ function DroneStage() {
   </div>;
 }
 
-export type Lesson = { chapter: string; title: string; href: string; summary: string; minutes?: number };
-export function FlightDeck({ name, description, lessons, updates, children, startHref }: {
-  startHref?: string;
-  name: string;
-  description: string;
+type Lesson = { book: string; title: string; href: string; summary: string; minutes?: number; drone: boolean };
+
+function Tour({ lessons }: { lessons: Lesson[] }) {
+  const root = useRef<HTMLElement>(null);
+  const touch = useRef(0);
+  const [position, setPosition] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const count = lessons.length;
+  const index = position % count;
+  const current = lessons[index];
+  const move = (delta: number) => setPosition(i => (i + delta + count) % count);
+  const autoplay = count > 1 && visible && !paused && !reading && !hovered;
+
+  useEffect(() => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setPaused(reduced.matches);
+    update();
+    reduced.addEventListener("change", update);
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    observer.observe(root.current!);
+    return () => {
+      observer.disconnect();
+      reduced.removeEventListener("change", update);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!autoplay) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) setPosition(i => (i + 1) % count);
+    }, 7500);
+    return () => window.clearInterval(timer);
+  }, [autoplay, count]);
+
+  return <section className="paper-panel story" ref={root} aria-label="课程导览" aria-roledescription="轮播"
+    onPointerEnter={e => { if (e.pointerType === "mouse") setHovered(true); }}
+    onPointerLeave={() => setHovered(false)}
+    onFocus={e => setReading(e.target.matches(":focus-visible"))}
+    onBlur={() => setReading(false)}
+    onKeyDown={e => {
+      if (e.key === "ArrowLeft") move(-1);
+      if (e.key === "ArrowRight") move(1);
+    }}>
+    <header>
+      <h2>课程导览</h2>
+      {count > 1 && <div className="tour-controls">
+        <span>{index + 1} / {count}</span>
+        <button aria-label="上一节" onClick={() => move(-1)}><ArrowLeft size={15} /></button>
+        <button aria-label={paused ? "自动播放" : "暂停导览"}
+          onClick={() => { setReading(false); setPaused(value => !value); }}>
+          {paused ? <Play size={13} /> : <Pause size={13} />}
+        </button>
+        <button aria-label="下一节" onClick={() => move(1)}><ArrowRight size={15} /></button>
+      </div>}
+    </header>
+    <div className="tour-body"
+      onTouchStart={e => { touch.current = e.touches[0].clientX; }}
+      onTouchEnd={e => {
+        const delta = touch.current - e.changedTouches[0].clientX;
+        if (Math.abs(delta) > 60) move(delta < 0 ? -1 : 1);
+      }}>
+      <div className="tour-copy" aria-live={autoplay ? "off" : "polite"} aria-atomic="true">
+        <div key={current.href}>
+          <small>{current.book}{current.minutes ? " · 约 " + current.minutes + " 分钟" : ""}</small>
+          <h3><Link href={current.href}>{current.title}</Link></h3>
+          {current.summary && <p>{current.summary}</p>}
+          <Link className="btn btn-primary" href={current.href}>阅读本节 <ArrowRight size={15} color="var(--lime)" /></Link>
+        </div>
+      </div>
+      {current.drone ? <DroneStage /> : <div className="page-fan" aria-hidden>
+        {Array.from({ length: 14 }, (_, i) => <i key={i} style={{ transform: `rotate(${i * 6 - 36}deg)` }} />)}
+      </div>}
+    </div>
+  </section>;
+}
+
+export function FlightDeck({ lessons, updates, children }: {
   lessons: Lesson[];
   updates: {title: string; href: string}[];
   children: React.ReactNode;
 }) {
   const scope = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const reel = useRef<HTMLDivElement>(null);
   useGSAP(() => {
     const motion = gsap.matchMedia();
     motion.add("(prefers-reduced-motion: no-preference)", () => {
-      gsap.from(".launch-copy > *", { opacity: 0, y: 16, stagger: .08, duration: .6, ease: "power3.out" });
-      gsap.from(".orbit-ground", { scale: .4, opacity: 0, duration: 1.2, ease: "expo.out" });
-      gsap.to(".vehicle", { yPercent: 21, ease: "none", scrollTrigger: {
-        trigger: ".launch", start: "top top", end: "bottom top", scrub: .6,
-      }});
-      gsap.utils.toArray<HTMLElement>(".reveal").forEach(el => {
-        gsap.from(el, { y: 26, opacity: 0, duration: .65, ease: "power2.out",
-          scrollTrigger: { trigger: el, start: "top 96%", once: true } });
+      const container = scope.current!;
+      if (!container.querySelector(".paper-panel")) return;
+      gsap.from(container.querySelectorAll(".paper-panel"), {
+        y: 20, duration: .6, stagger: .08, ease: "power2.out",
+        scrollTrigger: { trigger: container, start: "top 98%", once: true },
       });
+      const art = container.querySelector(".tour-body");
+      if (art) gsap.fromTo(art.querySelectorAll(".airspace,.page-fan"), { y: 10 }, { y: -10, ease: "none",
+        scrollTrigger: { trigger: container, start: "top bottom", end: "bottom top", scrub: .6 } });
     });
-    motion.add("(min-width: 1001px) and (min-height: 630px) and (prefers-reduced-motion: no-preference)", () => {
-      const track = reel.current;
-      if (!track || lessons.length < 2) return;
-      const distance = () => track.scrollWidth - track.clientWidth;
-      gsap.to(track, { scrollLeft: distance, ease: "none", scrollTrigger: {
-        trigger: ".story", start: "top 22%", end: () => "+=" + distance()*.68, scrub: .38,
-        pin: true, invalidateOnRefresh: true, anticipatePin: 1,
-      }});
-    });
-    let lastWidth = scope.current!.clientWidth;
-    let timer: number | undefined;
-    const resize = new ResizeObserver(([entry]) => {
-      const width = Math.round(entry.contentRect.width);
-      if (lastWidth === width) return;
-      lastWidth = width;
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => ScrollTrigger.refresh(), 120);
-    });
-    resize.observe(scope.current!);
-    return () => {
-      window.clearTimeout(timer);
-      resize.disconnect();
-      motion.revert();
-    };
+    return () => motion.revert();
   }, { scope, dependencies: [lessons.length], revertOnUpdate: true });
 
   return <div ref={scope} className="flight-deck">
-    <section className="launch">
-      <div className="launch-core">
-        <div className="launch-copy">
-          <div className="launch-mark"><i />四旋翼实践课程</div>
-          <h1>{name}</h1>
-          <p>{description}</p>
-          <div className="launch-actions">
-            <Link className="btn btn-primary" href={startHref || lessons[0]?.href || "/tutorials"}>开始阅读<ArrowRight size={17} /></Link>
-            {lessons.length > 0 && <a href="#course" className="story-link">课程导览<ArrowDownRight size={15} /></a>}
-          </div>
+    <div className="home-panels">
+      {!!lessons.length && <Tour lessons={lessons} />}
+      {children}
+    </div>
+    {!!updates.length && <div className="bulletin">
+      <b><Orbit size={15} />最近更新</b>
+      <div className="marquee-clip">
+        <div className="marquee" style={{ animationPlayState: paused ? "paused" : undefined }}>
+          {[0, 1].map(copy => <div key={copy} aria-hidden={copy === 1}>
+            {updates.map(item => <Link tabIndex={copy ? -1 : 0} key={item.href} href={item.href}>{item.title}</Link>)}
+          </div>)}
         </div>
-        <DroneStage />
       </div>
-      {updates.length > 0 && <div className="bulletin">
-        <b><Orbit size={15} />最近更新</b>
-        <div className="marquee-clip">
-          <div className="marquee" style={{ animationPlayState: paused ? "paused" : undefined }}>
-            {[0, 1].map(copy => <div key={copy} aria-hidden={copy === 1}>
-              {updates.map(item => <Link tabIndex={copy ? -1 : 0} key={item.href} href={item.href}>{item.title}</Link>)}
-            </div>)}
-          </div>
-        </div>
-        <button aria-label={paused ? "播放更新" : "暂停更新"} onClick={() => setPaused(!paused)}>
-          {paused ? <Play size={14} /> : <Pause size={14} />}
-        </button>
-      </div>}
-    </section>
-    {children}
-    {lessons.length > 0 && <section className="story" id="course">
-      <div className="story-title"><h2>课程导览</h2><span>{progress+1} / {lessons.length}</span></div>
-      <div className="story-reel" ref={reel} tabIndex={0} aria-label="按章节横向浏览"
-        onScroll={e => {
-          const track = e.currentTarget;
-          const fraction = track.scrollLeft / Math.max(1, track.scrollWidth - track.clientWidth);
-          setProgress(Math.round(fraction*(lessons.length-1)));
-        }}>
-        {lessons.map((lesson, i) => <Link key={lesson.href} href={lesson.href} className="story-step">
-          <div className="story-index">{String(i+1).padStart(2,"0")}</div>
-          <div><small>{lesson.chapter}{lesson.minutes ? " · 约 " + lesson.minutes + " 分钟" : ""}</small>
-            <h3>{lesson.title}</h3><p>{lesson.summary}</p>
-            <span>阅读本节 <ArrowRight size={16} /></span>
-          </div>
-        </Link>)}
-      </div>
-      <div className="story-meter" aria-hidden="true">{lessons.map((item, i) => <i key={item.href} className={i <= progress ? "on" : ""} />)}</div>
-    </section>}
+      <button aria-label={paused ? "播放更新" : "暂停更新"} onClick={() => setPaused(!paused)}>
+        {paused ? <Play size={14} /> : <Pause size={14} />}
+      </button>
+    </div>}
   </div>;
 }

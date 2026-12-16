@@ -424,7 +424,7 @@ export function resourceActionLabel(type?: string | null): string {
 }
 
 export function countChapterDocs(chapter: NavChapter, onlyType?: string): number {
-  const docs = (chapter.documents ?? []).filter((d) => !onlyType || !d.type || d.type === onlyType);
+  const docs = (chapter.documents ?? []).filter((d) => !onlyType || (d.type ?? "workflow") === onlyType);
   const childrenCount = (chapter.children ?? []).reduce((sum, ch) => sum + countChapterDocs(ch, onlyType), 0);
   return docs.length + childrenCount;
 }

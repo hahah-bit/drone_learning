@@ -3,6 +3,9 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal, cast
+
+AdminAuthMode = Literal["gateway", "password"]
 
 
 def _repo_root() -> Path:
@@ -75,6 +78,7 @@ class Settings:
     collector_timezone: str
     github_token: str
     log_level: str
+    admin_auth_mode: AdminAuthMode = "gateway"
 
     @property
     def is_production(self) -> bool:
@@ -106,6 +110,10 @@ class Settings:
             target = env_file if env_file is not None else (_repo_root() / ".env")
             dotenv_values = _parse_dotenv(target)
 
+        admin_auth_mode = _env_get("ADMIN_AUTH_MODE", "gateway", dotenv_values).strip().lower()
+        if admin_auth_mode not in {"gateway", "password"}:
+            raise ValueError("ADMIN_AUTH_MODE must be gateway or password")
+
         return cls(
             app_env=_env_get("APP_ENV", "development", dotenv_values),
             public_base_url=_env_get("PUBLIC_BASE_URL", "http://localhost:3000", dotenv_values),
@@ -124,6 +132,7 @@ class Settings:
             collector_timezone=_env_get("COLLECTOR_TIMEZONE", "Asia/Shanghai", dotenv_values),
             github_token=_env_get("GITHUB_TOKEN", "", dotenv_values),
             log_level=_env_get("LOG_LEVEL", "INFO", dotenv_values),
+            admin_auth_mode=cast(AdminAuthMode, admin_auth_mode),
         )
 
 

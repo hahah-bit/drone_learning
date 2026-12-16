@@ -1,7 +1,7 @@
-import React, { createContext, useContext, useCallback, useEffect } from "react";
+import React, { createContext, useContext, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, useLocation } from "react-router-dom";
-import { api, apiJson, ApiError, setCsrfToken } from "@drone/api-client";
+import { apiJson, setCsrfToken } from "@drone/api-client";
 import { clearUserLocalDrafts } from "./lib/draftDb";
 
 export interface AuthUser {
@@ -11,10 +11,16 @@ export interface AuthUser {
 
 interface AuthSessionData {
   user: AuthUser;
-  csrf_token?: string;
+  csrf_token: string;
+}
+
+interface AdminSession {
+  mode: "gateway" | "password";
+  session: AuthSessionData | null;
 }
 
 interface AuthContextValue {
+  mode: AdminSession["mode"] | undefined;
   user: AuthUser | null;
   loading: boolean;
   error: Error | null;
@@ -25,75 +31,42 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function normalizeSession(res: any): AuthSessionData | null {
-  if (!res) return null;
-  if (res.user && res.user.id) {
-    return { user: { id: String(res.user.id), username: String(res.user.username) }, csrf_token: res.csrf_token };
-  }
-  if (res.id && res.username) {
-    return { user: { id: String(res.id), username: String(res.username) }, csrf_token: res.csrf_token };
-  }
-  return null;
-}
+const authQueryKey = ["auth", "session"] as const;
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
 
-  const meQuery = useQuery<AuthSessionData | null, Error>({
-    queryKey: ["auth", "me"],
+  const sessionQuery = useQuery({
+    queryKey: authQueryKey,
     queryFn: async () => {
-      try {
-        const res = await api<any>("/api/v1/auth/me");
-        const parsed = normalizeSession(res);
-        if (parsed?.csrf_token) {
-          setCsrfToken(parsed.csrf_token);
-        }
-        return parsed;
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
-          setCsrfToken("");
-          return null;
-        }
-        throw err;
-      }
+      const result = await apiJson<AdminSession>("/api/v1/auth/session", "POST");
+      setCsrfToken(result.session?.csrf_token ?? "");
+      return result;
     },
-    retry: false,
     staleTime: 60_000,
+    refetchOnWindowFocus: true,
   });
-
-  useEffect(() => {
-    if (meQuery.data?.csrf_token) {
-      setCsrfToken(meQuery.data.csrf_token);
-    }
-  }, [meQuery.data?.csrf_token]);
 
   const login = useCallback(
     async (username: string, password: string): Promise<AuthUser> => {
-      const res = await apiJson<any>("/api/v1/auth/login", "POST", {
+      await queryClient.cancelQueries({ queryKey: authQueryKey });
+      const session = await apiJson<AuthSessionData>("/api/v1/auth/login", "POST", {
         username: username.trim(),
         password,
       });
-      const parsed = normalizeSession(res);
-      if (!parsed) {
-        throw new Error("登录响应格式无效");
-      }
-      if (parsed.csrf_token) {
-        setCsrfToken(parsed.csrf_token);
-      }
-      // 注意：不能用 queryClient.clear()，它会移除 auth 查询对象，
-      // 之后 setQueryData 建的是新查询，AuthProvider 的旧观察者收不到
-      // 用户状态，登录成功也会被守卫弹回登录页（刷新才恢复）。
+      setCsrfToken(session.csrf_token);
       queryClient.removeQueries({
         predicate: (query) => query.queryKey[0] !== "auth",
       });
-      queryClient.setQueryData(["auth", "me"], parsed);
-      return parsed.user;
+      queryClient.setQueryData<AdminSession>(authQueryKey, { mode: "password", session });
+      return session.user;
     },
     [queryClient],
   );
 
   const logout = useCallback(async () => {
-    const currentUserId = meQuery.data?.user?.id;
+    const currentUserId = sessionQuery.data?.session?.user.id;
+    await queryClient.cancelQueries({ queryKey: authQueryKey });
     try {
       await apiJson("/api/v1/auth/logout", "POST");
     } catch {
@@ -106,20 +79,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       queryClient.removeQueries({
         predicate: (query) => query.queryKey[0] !== "auth",
       });
-      queryClient.setQueryData(["auth", "me"], null);
+      queryClient.setQueryData<AdminSession>(authQueryKey, { mode: "password", session: null });
     }
-  }, [meQuery.data?.user?.id, queryClient]);
+  }, [sessionQuery.data?.session?.user.id, queryClient]);
 
   const refreshAuth = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
+    await queryClient.invalidateQueries({ queryKey: authQueryKey });
   }, [queryClient]);
 
   return (
     <AuthContext.Provider
       value={{
-        user: meQuery.data?.user ?? null,
-        loading: meQuery.isLoading,
-        error: meQuery.error ?? null,
+        mode: sessionQuery.data?.mode,
+        user: sessionQuery.data?.session?.user ?? null,
+        loading: sessionQuery.isPending,
+        error: sessionQuery.data ? null : sessionQuery.error,
         login,
         logout,
         refreshAuth,
@@ -144,7 +118,7 @@ export function RequireAuth({ children }: { children: React.ReactNode }) {
     return (
       <div className="login-wrap">
         <div className="card panel" style={{ textAlign: "center", minWidth: 260 }}>
-          正在验证登录状态...
+          正在连接管理端…
         </div>
       </div>
     );
@@ -154,7 +128,7 @@ export function RequireAuth({ children }: { children: React.ReactNode }) {
     return (
       <div className="login-wrap">
         <div className="card panel" style={{ maxWidth: 420, textAlign: "center" }}>
-          <h3 style={{ marginTop: 0 }}>无法连接到认证服务</h3>
+          <h3 style={{ marginTop: 0 }}>无法连接到管理端</h3>
           <p className="muted small">{error.message}</p>
           <button type="button" className="btn btn-primary" onClick={() => refreshAuth()}>
             重试

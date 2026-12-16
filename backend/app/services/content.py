@@ -6,7 +6,7 @@ import re
 import uuid
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import Select, and_, delete, select
 from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
@@ -105,6 +105,66 @@ def generate_unique_slug(db: Session, title: str, explicit_slug: str | None = No
         candidate = f"doc-{uuid.uuid4().hex[:10]}"
         if db.execute(select(Document.id).where(Document.slug == candidate)).scalar_one_or_none() is None:
             return candidate
+
+
+def validate_draft_chapter(db: Session, chapter_id: str | None) -> None:
+    if chapter_id is None:
+        return
+    active_id = db.scalar(select(Chapter.id).where(Chapter.id == chapter_id, Chapter.deleted_at.is_(None)))
+    if active_id is None:
+        raise ApiError(422, "INVALID_CHAPTER", "Chapter does not exist or has been deleted")
+
+
+def create_document_draft(
+    db: Session,
+    *,
+    doc_type: str,
+    title: str,
+    summary: str,
+    body_md: str,
+    chapter_id: str | None,
+    metadata: dict[str, Any],
+    actor_id: str,
+    explicit_slug: str | None = None,
+) -> Document:
+    validate_draft_chapter(db, chapter_id)
+
+    now = utcnow()
+    doc = Document(
+        type=doc_type,
+        slug=generate_unique_slug(db, title, explicit_slug),
+        status="draft",
+        version=1,
+        created_by=actor_id,
+        updated_by=actor_id,
+        created_at=now,
+        updated_at=now,
+        draft=DocumentDraft(
+            title=title,
+            summary=summary,
+            body_md=body_md,
+            chapter_id=chapter_id,
+            metadata_json=metadata,
+            content_hash=compute_content_hash(
+                title=title,
+                summary=summary,
+                body_md=body_md,
+                chapter_id=chapter_id,
+                metadata=metadata,
+            ),
+            updated_by=actor_id,
+            updated_at=now,
+        ),
+    )
+    db.add(doc)
+    db.flush()
+    validate_and_sync_draft_assets(
+        db,
+        document_id=doc.id,
+        body_md=body_md,
+        cover_asset_id=metadata.get("cover_asset_id"),
+    )
+    return doc
 
 
 def _load_assets_map(db: Session, asset_ids: set[str]) -> dict[str, Asset]:
@@ -323,25 +383,22 @@ def get_descendant_chapter_ids(root_id: str, chapter_map: dict[str, Chapter], al
     return result
 
 
-def is_document_publicly_readable(
-    db: Session,
-    doc: Document | None,
-    rev: DocumentRevision | None,
-    public_chapter_ids: set[str] | None = None,
-) -> bool:
-    if doc is None or rev is None:
-        return False
-    if doc.deleted_at is not None:
-        return False
-    if doc.status != "published":
-        return False
-    if doc.published_revision_id != rev.id:
-        return False
-    if rev.chapter_id is None:
-        return False
-    if public_chapter_ids is None:
-        public_chapter_ids, _, _ = get_public_chapter_ids(db)
-    return rev.chapter_id in public_chapter_ids
+def select_public_document_revisions(chapter_ids: set[str]) -> Select[tuple[Document, DocumentRevision]]:
+    return (
+        select(Document, DocumentRevision)
+        .join(
+            DocumentRevision,
+            and_(
+                Document.published_revision_id == DocumentRevision.id,
+                DocumentRevision.document_id == Document.id,
+            ),
+        )
+        .where(
+            Document.deleted_at.is_(None),
+            Document.status == "published",
+            DocumentRevision.chapter_id.in_(chapter_ids),
+        )
+    )
 
 
 def chapter_depth(chapter_id: str | None, chapter_map: dict[str, Chapter]) -> int:

@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.core.db import make_session_factory, utcnow
 from app.core.security import hash_password
+from app.deps import GATEWAY_USERNAME, get_or_create_gateway_user
 from app.models import (
     Board,
     Chapter,
@@ -119,27 +121,17 @@ def _fingerprint(config: dict[str, Any]) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def seed_database(db: Session, settings: Settings) -> dict[str, Any]:
-    now = utcnow()
-    summary: dict[str, Any] = {
-        "users_created": [],
-        "users_existing": [],
-        "course_created": False,
-        "chapters_created": 0,
-        "board_created": False,
-        "collectors_created": 0,
-        "site_settings_created": False,
-    }
-
+def _seed_password_admins(db: Session, settings: Settings, now: datetime, summary: dict[str, Any]) -> str | None:
     admin_specs = [
         ("BOOTSTRAP_ADMIN_1_PASSWORD", settings.bootstrap_admin_1_username.strip(), settings.bootstrap_admin_1_password),
         ("BOOTSTRAP_ADMIN_2_PASSWORD", settings.bootstrap_admin_2_username.strip(), settings.bootstrap_admin_2_password),
     ]
-
     first_admin_id: str | None = None
     for env_var_name, username, password in admin_specs:
         if not username:
             raise SeedError(f"Admin username cannot be empty for {env_var_name}")
+        if username == GATEWAY_USERNAME:
+            raise SeedError(f"Admin username is reserved: {username}")
         existing = db.execute(select(User).where(User.username == username)).scalar_one_or_none()
         if existing is not None:
             summary["users_existing"].append(username)
@@ -164,6 +156,25 @@ def seed_database(db: Session, settings: Settings) -> dict[str, Any]:
         summary["users_created"].append(username)
         if first_admin_id is None:
             first_admin_id = user.id
+    return first_admin_id
+
+
+def seed_database(db: Session, settings: Settings) -> dict[str, Any]:
+    now = utcnow()
+    summary: dict[str, Any] = {
+        "users_created": [],
+        "users_existing": [],
+        "course_created": False,
+        "chapters_created": 0,
+        "board_created": False,
+        "collectors_created": 0,
+        "site_settings_created": False,
+    }
+
+    if settings.admin_auth_mode == "gateway":
+        first_admin_id = get_or_create_gateway_user(db).id
+    else:
+        first_admin_id = _seed_password_admins(db, settings, now, summary)
 
     # Default course
     course = db.execute(select(Course).where(Course.slug == DEFAULT_COURSE_SLUG)).scalar_one_or_none()

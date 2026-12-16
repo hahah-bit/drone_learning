@@ -19,6 +19,7 @@ services:
     build: { context: .., dockerfile: infra/Dockerfile.api }
     environment:
       APP_ENV: production
+      ADMIN_AUTH_MODE: ${ADMIN_AUTH_MODE:-gateway}
       DATABASE_URL: postgresql+psycopg://drone:${POSTGRES_PASSWORD}@db:5432/drone_learning
       SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?set PUBLIC_BASE_URL}
@@ -57,7 +58,10 @@ services:
 
   nginx:
     image: nginx:1.27-alpine
-    ports: ["80:80", "443:443"]
+    # 宿主机的外层网关负责公开访问和管理端口令。
+    ports:
+      - "${NGINX_BIND_ADDRESS:-127.0.0.1}:${NGINX_HTTP_PORT:-80}:80"
+      - "${NGINX_BIND_ADDRESS:-127.0.0.1}:${NGINX_HTTPS_PORT:-443}:443"
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - admin-dist:/usr/share/nginx/admin:ro

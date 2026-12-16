@@ -37,7 +37,7 @@ const NAV_ITEMS = [
 ];
 
 function AdminLayout() {
-  const { user, logout } = useAuth();
+  const { mode, user, logout } = useAuth();
   const navigate = useNavigate();
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -77,23 +77,25 @@ function AdminLayout() {
             })}
           </nav>
 
-          <div className="admin-user-bar">
-            {user && (
-              <span className="admin-username" title="当前登录管理员">
-                <UserIcon size={13} />
-                {user.username}
-              </span>
-            )}
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={loggingOut}
-              onClick={() => handleLogout()}
-            >
-              <LogOut size={14} />
-              {loggingOut ? "退出中..." : "退出"}
-            </button>
-          </div>
+          {mode === "password" && (
+            <div className="admin-user-bar">
+              {user && (
+                <span className="admin-username" title="当前登录管理员">
+                  <UserIcon size={13} />
+                  {user.username}
+                </span>
+              )}
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={loggingOut}
+                onClick={() => handleLogout()}
+              >
+                <LogOut size={14} />
+                {loggingOut ? "退出中..." : "退出"}
+              </button>
+            </div>
+          )}
         </div>
       </header>
 

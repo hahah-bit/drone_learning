@@ -16,7 +16,6 @@ from sqlalchemy import select
 from app.core.db import Base
 from app.main import create_app
 from app.models import Asset, Document
-from app.routers import admin_media
 from app.seed import seed_database
 from tests.conftest import (
     TEST_ADMIN_1_PASS,
@@ -74,20 +73,9 @@ def _make_pdf() -> bytes:
     return b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n"
 
 
-def _mount_media_router(app: FastAPI) -> None:
-    # Mount admin_media.router ahead of public.router so the real
-    # /api/v1/public/assets/{asset_id} overrides the placeholder in public.py
-    before_len = len(app.router.routes)
-    app.include_router(admin_media.router)
-    added = app.router.routes[before_len:]
-    del app.router.routes[before_len:]
-    app.router.routes[0:0] = added
-
-
 def _build_media_app(db_url: str, media_dir: Path, **overrides: object) -> FastAPI:
     settings = make_test_settings(db_url, media_root=str(media_dir), **overrides)
     app = create_app(settings=settings, database_url=db_url)
-    _mount_media_router(app)
     Base.metadata.create_all(bind=app.state.engine)
     with app.state.session_factory() as db:
         seed_database(db, settings)
@@ -472,6 +460,99 @@ def test_markdown_single_file_import(media_admin_client: tuple[TestClient, str])
     assert resp2.status_code == 201
     assert resp2.json()["title"] == "esc_setup"
     assert resp2.json()["warnings"] == []
+
+
+def test_import_issue_publish_answer_and_import_standalone_note(
+    media_admin_client: tuple[TestClient, str],
+    media_anon_client: TestClient,
+) -> None:
+    admin, csrf = media_admin_client
+    public = media_anon_client
+    headers = _csrf_headers(csrf)
+    chapter_id = admin.get("/api/v1/admin/chapters").json()["items"][0]["id"]
+    issue_body = "# 台架遥测掉线\n\n连接遥测时串口无数据。\n"
+    imported_issue = admin.post(
+        "/api/v1/admin/imports/markdown",
+        data={"type": "issue", "chapter_id": chapter_id},
+        files={"file": ("telemetry.markdown", issue_body.encode(), "text/markdown")},
+        headers=headers,
+    )
+    assert imported_issue.status_code == 201, imported_issue.text
+    issue_info = imported_issue.json()
+    issue_path = f"/api/v1/admin/documents/{issue_info['document_id']}"
+    public_issue_path = f"/api/v1/public/documents/{issue_info['slug']}"
+    issue = admin.get(issue_path).json()
+    assert issue["type"] == "issue"
+    assert issue["status"] == "draft"
+    assert issue["draft"]["issue_status"] == "open"
+    assert public.get(public_issue_path).status_code == 404
+
+    published = admin.post(f"{issue_path}/publish", json={"expected_version": issue["version"]}, headers=headers)
+    assert published.status_code == 200, published.text
+    assert public.get(public_issue_path).json()["body_md"] == issue_body
+
+    solution_body = f"{issue_body}\n## 解决办法\n重新设置串口波特率。\n"
+    answer = admin.patch(
+        issue_path,
+        json={
+            "expected_version": published.json()["version"],
+            "draft": {"body_md": solution_body, "issue_status": "resolved"},
+        },
+        headers=headers,
+    )
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["has_unpublished_changes"] is True
+    assert public.get(public_issue_path).json()["issue_status"] == "open"
+    assert public.get("/api/v1/public/search", params={"q": "波特率"}).json()["documents"] == []
+
+    republished = admin.post(
+        f"{issue_path}/publish", json={"expected_version": answer.json()["version"]}, headers=headers,
+    )
+    assert republished.status_code == 200, republished.text
+    assert public.get(public_issue_path).json()["body_md"] == solution_body
+    issue_list = public.get(
+        "/api/v1/public/documents", params={"type": "issue", "issue_status": "resolved", "page_size": 1}
+    ).json()
+    assert issue_list["total"] == 1
+    assert issue_list["items"][0]["slug"] == issue_info["slug"]
+    answer_search = public.get("/api/v1/public/search", params={"q": "波特率"}).json()
+    assert [item["slug"] for item in answer_search["documents"]] == [issue_info["slug"]]
+
+    attachment = b"test_run=bench\n"
+    bundle = io.BytesIO()
+    with zipfile.ZipFile(bundle, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("notes.md", "# 地面遥测实验笔记\n\n记录地面链路验证，附[实验日志](logs.txt)。\n")
+        archive.writestr("logs.txt", attachment)
+    imported_note = admin.post(
+        "/api/v1/admin/imports/markdown",
+        data={"type": "process", "chapter_id": chapter_id},
+        files={"file": ("bench-note.zip", bundle.getvalue(), "application/zip")},
+        headers=headers,
+    )
+    assert imported_note.status_code == 201, imported_note.text
+    note_info = imported_note.json()
+    note_path = f"/api/v1/admin/documents/{note_info['document_id']}"
+    public_note_path = f"/api/v1/public/documents/{note_info['slug']}"
+    note = admin.get(note_path).json()
+    assert note["type"] == "process"
+    assert note["draft"]["related_workflow_id"] is None
+    asset_id = note["draft"]["body_md"].split("asset://", 1)[1].split(")", 1)[0]
+    public_asset_path = f"/api/v1/public/assets/{asset_id}"
+    assert public.get(public_note_path).status_code == 404
+    assert public.get(public_asset_path).status_code == 404
+
+    note_publish = admin.post(f"{note_path}/publish", json={"expected_version": note["version"]}, headers=headers)
+    assert note_publish.status_code == 200, note_publish.text
+    assert public.get(public_note_path).json()["related_workflow"] is None
+    assert public.get(public_asset_path).content == attachment
+    note_list = public.get("/api/v1/public/documents", params={"type": "process"}).json()
+    assert [item["slug"] for item in note_list["items"]] == [note_info["slug"]]
+    nav = public.get("/api/v1/public/navigation").json()
+    assert {item["slug"] for item in nav["courses"][0]["chapters"][0]["documents"]} == {
+        issue_info["slug"], note_info["slug"],
+    }
+    note_search = public.get("/api/v1/public/search", params={"q": "地面链路"}).json()
+    assert [item["slug"] for item in note_search["documents"]] == [note_info["slug"]]
 
 
 def test_zip_import_and_document_export_roundtrip(

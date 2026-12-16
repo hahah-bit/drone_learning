@@ -37,6 +37,7 @@ def make_test_settings(db_url: str, **overrides: object) -> Settings:
         "collector_timezone": "Asia/Shanghai",
         "github_token": "",
         "log_level": "INFO",
+        "admin_auth_mode": "password",
     }
     defaults.update(overrides)
     return Settings(**defaults)  # type: ignore[arg-type]

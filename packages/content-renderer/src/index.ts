@@ -11,11 +11,14 @@ export function renderMarkdown(md: string, assetBase = "/api/v1/public/assets"):
   // 原始 HTML token 转义显示
   renderer.html = ({ text }: { text: string }) =>
     text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  renderer.link = function ({ href, title, tokens }: any) {
-    const text = this.parser.parseInline(tokens);
-    const safe = /^(https?:|mailto:|\/|#)/i.test(href || "") ? href : "#";
-    const ext = /^https?:/i.test(safe) ? ' target="_blank" rel="noopener noreferrer"' : "";
-    return `<a href="${safe}"${title ? ` title="${title}"` : ""}${ext}>${text}</a>`;
+  const renderLink = renderer.link;
+  renderer.link = function (link) {
+    const href = /^(https?:|mailto:|\/|#)/i.test(link.href) ? link.href : "#";
+    const html = renderLink.call(this, { ...link, href });
+    if (/^https?:/i.test(href)) {
+      return html.replace(/^<a /, '<a target="_blank" rel="noopener noreferrer" ');
+    }
+    return html;
   };
   renderer.heading = function ({ tokens, depth }: any) {
     const text = this.parser.parseInline(tokens);

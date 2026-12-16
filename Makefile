@@ -2,7 +2,7 @@
 setup:
 	python3 -m venv .venv && .venv/bin/pip install -r backend/requirements-dev.txt
 	npm install
-	@test -f .env || cp .env.example .env && echo "已生成 .env，请填写 BOOTSTRAP_ADMIN_*_PASSWORD 与 SESSION_SECRET"
+	@test -f .env || cp .env.example .env && echo "请在 .env 设置随机的 SESSION_SECRET"
 db-up:
 	docker compose -f infra/docker-compose.yml up -d db
 migrate:

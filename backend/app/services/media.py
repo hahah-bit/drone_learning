@@ -26,21 +26,17 @@ from app.core.errors import ApiError
 from app.models import (
     Asset,
     AssetReference,
-    Chapter,
     Document,
-    DocumentDraft,
     DocumentRevision,
 )
 from app.services.audit import record_audit
 from app.services.content import (
     ASSET_URI_RE,
-    compute_content_hash,
+    create_document_draft,
     extract_metadata,
-    generate_unique_slug,
     get_public_chapter_ids,
-    is_document_publicly_readable,
     normalize_metadata,
-    validate_and_sync_draft_assets,
+    select_public_document_revisions,
 )
 
 STREAM_CHUNK_SIZE = 64 * 1024
@@ -49,6 +45,7 @@ MAX_IMAGE_DIMENSION = 12_000
 MAX_IMAGE_PIXELS = MAX_IMAGE_DIMENSION * MAX_IMAGE_DIMENSION
 
 MAX_MARKDOWN_BYTES = 2 * 1024 * 1024
+MARKDOWN_EXTENSIONS = {".md", ".markdown"}
 MAX_ZIP_COMPRESSED_BYTES = 50 * 1024 * 1024
 MAX_ZIP_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
 MAX_ZIP_FILES = 300
@@ -573,30 +570,20 @@ def is_asset_publicly_readable(db: Session, asset_id: str) -> Asset | None:
     if asset is None or asset.status != "ready":
         return None
 
-    rows = db.execute(
-        select(Document, DocumentRevision)
+    public_chapter_ids, _, _ = get_public_chapter_ids(db)
+    reference_exists = (
+        select_public_document_revisions(public_chapter_ids)
         .join(
             AssetReference,
             (AssetReference.document_id == Document.id)
-            & (AssetReference.revision_id == Document.published_revision_id),
+            & (AssetReference.revision_id == DocumentRevision.id),
         )
-        .join(DocumentRevision, DocumentRevision.id == Document.published_revision_id)
         .where(
             AssetReference.asset_id == asset.id,
             AssetReference.scope == "revision",
-            Document.deleted_at.is_(None),
-            Document.status == "published",
         )
-    ).all()
-
-    if not rows:
-        return None
-
-    public_chapter_ids, _, _ = get_public_chapter_ids(db)
-    for doc, rev in rows:
-        if is_document_publicly_readable(db, doc, rev, public_chapter_ids):
-            return asset
-    return None
+    ).exists()
+    return asset if db.scalar(select(reference_exists)) else None
 
 
 def get_asset_references_info(db: Session, asset_id: str) -> list[dict[str, Any]]:
@@ -952,61 +939,21 @@ def _create_imported_document(
     title: str,
     body_md: str,
     actor_id: str,
-    chapter_id: str | None = None,
-    doc_type: str = "workflow",
+    chapter_id: str | None,
+    doc_type: str,
 ) -> Document:
-    if chapter_id is not None:
-        ch = db.execute(
-            select(Chapter).where(Chapter.id == chapter_id, Chapter.deleted_at.is_(None))
-        ).scalar_one_or_none()
-        if ch is None:
-            raise ApiError(422, "INVALID_CHAPTER", "Chapter does not exist or has been deleted")
-
     if len(body_md.encode("utf-8")) > MAX_MARKDOWN_BYTES:
         raise ApiError(413, "PAYLOAD_TOO_LARGE", "Markdown content exceeds 2 MiB limit")
 
-    slug = generate_unique_slug(db, title)
-    meta = normalize_metadata()
-    content_hash = compute_content_hash(
-        title=title,
-        summary="",
-        body_md=body_md,
-        chapter_id=chapter_id,
-        metadata=meta,
-    )
-    now = utcnow()
-    doc = Document(
-        type=doc_type,
-        slug=slug,
-        status="draft",
-        version=1,
-        created_by=actor_id,
-        updated_by=actor_id,
-        created_at=now,
-        updated_at=now,
-    )
-    db.add(doc)
-    db.flush()
-
-    draft = DocumentDraft(
-        document_id=doc.id,
-        title=title,
-        summary="",
-        body_md=body_md,
-        chapter_id=chapter_id,
-        metadata_json=meta,
-        content_hash=content_hash,
-        updated_by=actor_id,
-        updated_at=now,
-    )
-    db.add(draft)
-    db.flush()
-
-    validate_and_sync_draft_assets(
+    doc = create_document_draft(
         db,
-        document_id=doc.id,
-        body_md=draft.body_md,
-        cover_asset_id=meta.get("cover_asset_id"),
+        doc_type=doc_type,
+        title=title,
+        summary="",
+        body_md=body_md,
+        chapter_id=chapter_id,
+        metadata=normalize_metadata(issue_status="open" if doc_type == "issue" else None),
+        actor_id=actor_id,
     )
     record_audit(
         db,
@@ -1162,7 +1109,8 @@ def _import_single_markdown(
     upload_file: UploadFile,
     safe_name: str,
     actor_id: str,
-    chapter_id: str | None = None,
+    chapter_id: str | None,
+    doc_type: str,
 ) -> dict[str, Any]:
     media_root = get_media_root(settings)
     tmp_dir = media_root / ".tmp"
@@ -1204,7 +1152,7 @@ def _import_single_markdown(
         body_md=body_md,
         actor_id=actor_id,
         chapter_id=chapter_id,
-        doc_type="workflow",
+        doc_type=doc_type,
     )
     db.commit()
     return {
@@ -1221,7 +1169,8 @@ def _import_zip_bundle(
     settings: Settings,
     upload_file: UploadFile,
     actor_id: str,
-    chapter_id: str | None = None,
+    chapter_id: str | None,
+    doc_type: str,
 ) -> dict[str, Any]:
     media_root = get_media_root(settings)
     tmp_dir = media_root / ".tmp"
@@ -1240,7 +1189,7 @@ def _import_zip_bundle(
         unpack_root = unpack_dir.resolve()
         extracted_files = _safe_extract_zip(zip_tmp_path, unpack_root)
 
-        md_files = [p for p in extracted_files if p.suffix.lower() == ".md"]
+        md_files = [p for p in extracted_files if p.suffix.lower() in MARKDOWN_EXTENSIONS]
         if len(md_files) == 0:
             raise ApiError(422, "MISSING_MARKDOWN", "ZIP archive must contain one main Markdown (.md) file")
         if len(md_files) > 1:
@@ -1358,7 +1307,7 @@ def _import_zip_bundle(
                 body_md=rewritten,
                 actor_id=actor_id,
                 chapter_id=chapter_id,
-                doc_type="workflow",
+                doc_type=doc_type,
             )
             db.commit()
         except Exception:
@@ -1399,10 +1348,11 @@ def import_markdown_upload(
     upload_file: UploadFile,
     actor_id: str,
     chapter_id: str | None = None,
+    doc_type: str = "workflow",
 ) -> dict[str, Any]:
     safe_name = sanitize_original_name(upload_file.filename)
     ext = Path(safe_name).suffix.lower()
-    if ext == ".md":
+    if ext in MARKDOWN_EXTENSIONS:
         return _import_single_markdown(
             db,
             settings=settings,
@@ -1410,6 +1360,7 @@ def import_markdown_upload(
             safe_name=safe_name,
             actor_id=actor_id,
             chapter_id=chapter_id,
+            doc_type=doc_type,
         )
     if ext == ".zip":
         return _import_zip_bundle(
@@ -1418,11 +1369,12 @@ def import_markdown_upload(
             upload_file=upload_file,
             actor_id=actor_id,
             chapter_id=chapter_id,
+            doc_type=doc_type,
         )
     raise ApiError(
         status_code=422,
         code="UNSUPPORTED_IMPORT_FORMAT",
-        message="Only .md and .zip files are supported for Markdown import",
+        message="Only .md, .markdown and .zip files are supported for Markdown import",
         details={"filename": safe_name, "extension": ext},
     )
 

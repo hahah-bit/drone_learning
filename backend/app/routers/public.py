@@ -26,7 +26,7 @@ from app.services.content import (
     extract_metadata,
     get_descendant_chapter_ids,
     get_public_chapter_ids,
-    is_document_publicly_readable,
+    select_public_document_revisions,
 )
 
 router = APIRouter(prefix="/api/v1/public", tags=["public"])
@@ -76,14 +76,9 @@ def get_navigation(db: Session = Depends(get_db)) -> PublicNavigationResponse:
     docs_by_chapter: dict[str, list[PublicNavDocument]] = {}
     if public_chapter_ids:
         rows = db.execute(
-            select(Document, DocumentRevision)
-            .join(DocumentRevision, Document.published_revision_id == DocumentRevision.id)
-            .where(
-                Document.deleted_at.is_(None),
-                Document.status == "published",
-                DocumentRevision.chapter_id.in_(public_chapter_ids),
+            select_public_document_revisions(public_chapter_ids).order_by(
+                Document.published_at.asc(), Document.id.asc()
             )
-            .order_by(Document.published_at.asc(), Document.id.asc())
         ).all()
         for doc, rev in rows:
             if rev.chapter_id is not None:
@@ -156,17 +151,11 @@ def list_public_documents(
         if not allowed_chapters:
             return PublicDocumentListResponse(items=[], page=page, page_size=page_size, total=0)
 
-    stmt = (
-        select(Document, DocumentRevision)
-        .join(DocumentRevision, Document.published_revision_id == DocumentRevision.id)
-        .where(
-            Document.deleted_at.is_(None),
-            Document.status == "published",
-            DocumentRevision.chapter_id.in_(allowed_chapters),
-        )
-    )
+    stmt = select_public_document_revisions(allowed_chapters)
     if type is not None:
         stmt = stmt.where(Document.type == type)
+    if issue_status is not None:
+        stmt = stmt.where(DocumentRevision.metadata_json["issue_status"].as_string() == issue_status)
     if q and q.strip():
         like_pat = f"%{q.strip()}%"
         stmt = stmt.where(
@@ -177,17 +166,12 @@ def list_public_documents(
             )
         )
 
-    stmt = stmt.order_by(Document.published_at.desc(), Document.id.asc())
-    all_rows = db.execute(stmt).all()
-
-    if issue_status is not None:
-        all_rows = [
-            (d, r) for (d, r) in all_rows if extract_metadata(r.metadata_json).get("issue_status") == issue_status
-        ]
-
-    total = len(all_rows)
-    start = (page - 1) * page_size
-    page_rows = all_rows[start : start + page_size]
+    total = db.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
+    page_rows = db.execute(
+        stmt.order_by(Document.published_at.desc(), Document.id.asc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
 
     return PublicDocumentListResponse(
         items=[_doc_rev_to_list_item(doc, rev) for doc, rev in page_rows],
@@ -200,52 +184,39 @@ def list_public_documents(
 @router.get("/documents/{slug}", response_model=PublicDocumentDetail)
 def get_public_document(slug: str, db: Session = Depends(get_db)) -> PublicDocumentDetail:
     public_chapter_ids, _, _ = get_public_chapter_ids(db)
+    published_docs = select_public_document_revisions(public_chapter_ids)
     row = db.execute(
-        select(Document, DocumentRevision)
-        .join(DocumentRevision, Document.published_revision_id == DocumentRevision.id)
-        .where(Document.slug == slug)
+        published_docs.where(Document.slug == slug)
     ).one_or_none()
     if row is None:
         raise ApiError(404, "NOT_FOUND", "Document not found")
 
     doc, rev = row
-    if not is_document_publicly_readable(db, doc, rev, public_chapter_ids):
-        raise ApiError(404, "NOT_FOUND", "Document not found")
-
     meta = extract_metadata(rev.metadata_json)
 
     # Related process / issue documents referencing this document as related_workflow_id
     related_items: list[PublicDocumentBrief] = []
-    if public_chapter_ids:
-        cand_rows = db.execute(
-            select(Document, DocumentRevision)
-            .join(DocumentRevision, Document.published_revision_id == DocumentRevision.id)
+    if doc.type == "workflow":
+        related_rows = db.execute(
+            published_docs
             .where(
-                Document.deleted_at.is_(None),
-                Document.status == "published",
                 Document.type.in_(["process", "issue"]),
-                DocumentRevision.chapter_id.in_(public_chapter_ids),
+                DocumentRevision.metadata_json["related_workflow_id"].as_string() == doc.id,
             )
             .order_by(Document.published_at.asc(), Document.id.asc())
         ).all()
-        for c_doc, c_rev in cand_rows:
-            if c_doc.id == doc.id:
-                continue
-            c_meta = extract_metadata(c_rev.metadata_json)
-            if c_meta.get("related_workflow_id") == doc.id:
-                related_items.append(
-                    PublicDocumentBrief(slug=c_doc.slug, type=c_doc.type, title=c_rev.title)  # type: ignore[arg-type]
-                )
+        related_items = [
+            PublicDocumentBrief(slug=item.slug, type=item.type, title=item_rev.title)  # type: ignore[arg-type]
+            for item, item_rev in related_rows
+        ]
 
     related_workflow: PublicDocumentBrief | None = None
     rel_wf_id = meta.get("related_workflow_id")
     if rel_wf_id:
         wf_row = db.execute(
-            select(Document, DocumentRevision)
-            .join(DocumentRevision, Document.published_revision_id == DocumentRevision.id)
-            .where(Document.id == rel_wf_id)
+            published_docs.where(Document.id == rel_wf_id, Document.type == "workflow")
         ).one_or_none()
-        if wf_row is not None and is_document_publicly_readable(db, wf_row[0], wf_row[1], public_chapter_ids):
+        if wf_row is not None:
             related_workflow = PublicDocumentBrief(
                 slug=wf_row[0].slug,
                 type=wf_row[0].type,  # type: ignore[arg-type]
@@ -257,11 +228,8 @@ def get_public_document(slug: str, db: Session = Depends(get_db)) -> PublicDocum
     next_brief: PublicDocumentBrief | None = None
     if rev.chapter_id is not None:
         sibling_rows = db.execute(
-            select(Document, DocumentRevision)
-            .join(DocumentRevision, Document.published_revision_id == DocumentRevision.id)
+            published_docs
             .where(
-                Document.deleted_at.is_(None),
-                Document.status == "published",
                 Document.type == doc.type,
                 DocumentRevision.chapter_id == rev.chapter_id,
             )
@@ -319,12 +287,8 @@ def public_search(
     doc_items: list[PublicDocumentListItem] = []
     if public_chapter_ids:
         doc_rows = db.execute(
-            select(Document, DocumentRevision)
-            .join(DocumentRevision, Document.published_revision_id == DocumentRevision.id)
+            select_public_document_revisions(public_chapter_ids)
             .where(
-                Document.deleted_at.is_(None),
-                Document.status == "published",
-                DocumentRevision.chapter_id.in_(public_chapter_ids),
                 or_(
                     DocumentRevision.title.ilike(like_pat),
                     DocumentRevision.summary.ilike(like_pat),

@@ -55,6 +55,27 @@
     }
    }
   },
+  "/api/v1/auth/session": {
+   "post": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Start Admin Session",
+    "operationId": "start_admin_session_api_v1_auth_session_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AdminSessionResponse"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/auth/login": {
    "post": {
     "tags": [
@@ -3522,6 +3543,34 @@
     ],
     "title": "AdminResourceSourceOut"
    },
+   "AdminSessionResponse": {
+    "properties": {
+     "mode": {
+      "type": "string",
+      "enum": [
+       "gateway",
+       "password"
+      ],
+      "title": "Mode"
+     },
+     "session": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AuthSessionResponse"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object",
+    "required": [
+     "mode",
+     "session"
+    ],
+    "title": "AdminSessionResponse"
+   },
    "AssetDeleteResponse": {
     "properties": {
      "id": {
@@ -3941,6 +3990,16 @@
        }
       ],
       "title": "Chapter Id"
+     },
+     "type": {
+      "type": "string",
+      "enum": [
+       "workflow",
+       "process",
+       "issue"
+      ],
+      "title": "Type",
+      "default": "workflow"
      }
     },
     "type": "object",

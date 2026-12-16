@@ -4,9 +4,12 @@ import { Save, KeyRound } from "lucide-react";
 import { api, apiJson, setCsrfToken } from "@drone/api-client";
 import { PageHeader, AlertBanner, LoadingState, ErrorState } from "../components";
 import { formatDateTime, getErrorMessage } from "../lib/utils";
+import { useAuth } from "../auth";
 
 export function SettingsPage() {
   const queryClient = useQueryClient();
+  const { mode } = useAuth();
+  const passwordMode = mode === "password";
 
   const [siteName, setSiteName] = useState("");
   const [siteDescription, setSiteDescription] = useState("");
@@ -92,9 +95,9 @@ export function SettingsPage() {
 
   return (
     <div>
-      <PageHeader title="站点与账号设置" subtitle="修改公开站点基本信息及当前管理员登录密码" />
+      <PageHeader title="站点设置" subtitle="修改公开站点基本信息" />
 
-      <div className="grid-2">
+      <div className={passwordMode ? "grid-2" : undefined}>
         {/* 站点设置 */}
         <div className="panel">
           <h2 style={{ margin: "0 0 12px", fontSize: 16 }}>站点基本信息</h2>
@@ -160,75 +163,76 @@ export function SettingsPage() {
           )}
         </div>
 
-        {/* 修改密码 */}
-        <div className="panel">
-          <h2 style={{ margin: "0 0 12px", fontSize: 16 }}>修改个人密码</h2>
-          <p className="small muted" style={{ marginTop: 0, marginBottom: 14 }}>
-            修改密码后将自动撤销其他登录会话，并轮换当前会话及 CSRF 令牌。
-          </p>
+        {passwordMode && (
+          <div className="panel">
+            <h2 style={{ margin: "0 0 12px", fontSize: 16 }}>修改个人密码</h2>
+            <p className="small muted" style={{ marginTop: 0, marginBottom: 14 }}>
+              修改密码后将自动撤销其他登录会话，并轮换当前会话及 CSRF 令牌。
+            </p>
 
-          {pwdMsg && (
-            <AlertBanner
-              kind={pwdMsg.kind}
-              message={pwdMsg.text}
-              onClose={() => setPwdMsg(null)}
-            />
-          )}
-
-          <form onSubmit={handleChangePassword}>
-            <div className="form-group">
-              <label className="form-label" htmlFor="old-pwd">
-                当前密码 *
-              </label>
-              <input
-                id="old-pwd"
-                className="input"
-                type="password"
-                autoComplete="current-password"
-                value={oldPassword}
-                onChange={(e) => setOldPassword(e.target.value)}
-                disabled={changingPwd}
+            {pwdMsg && (
+              <AlertBanner
+                kind={pwdMsg.kind}
+                message={pwdMsg.text}
+                onClose={() => setPwdMsg(null)}
               />
-            </div>
+            )}
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="new-pwd">
-                新密码 *（至少 8 位）
-              </label>
-              <input
-                id="new-pwd"
-                className="input"
-                type="password"
-                autoComplete="new-password"
-                minLength={8}
-                maxLength={128}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                disabled={changingPwd}
-              />
-            </div>
+            <form onSubmit={handleChangePassword}>
+              <div className="form-group">
+                <label className="form-label" htmlFor="old-pwd">
+                  当前密码 *
+                </label>
+                <input
+                  id="old-pwd"
+                  className="input"
+                  type="password"
+                  autoComplete="current-password"
+                  value={oldPassword}
+                  onChange={(e) => setOldPassword(e.target.value)}
+                  disabled={changingPwd}
+                />
+              </div>
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="confirm-pwd">
-                确认新密码 *
-              </label>
-              <input
-                id="confirm-pwd"
-                className="input"
-                type="password"
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                disabled={changingPwd}
-              />
-            </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="new-pwd">
+                  新密码 *（至少 8 位）
+                </label>
+                <input
+                  id="new-pwd"
+                  className="input"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  maxLength={128}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  disabled={changingPwd}
+                />
+              </div>
 
-            <button type="submit" className="btn btn-primary btn-sm" disabled={changingPwd}>
-              <KeyRound size={14} />
-              {changingPwd ? "提交中..." : "修改密码"}
-            </button>
-          </form>
-        </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="confirm-pwd">
+                  确认新密码 *
+                </label>
+                <input
+                  id="confirm-pwd"
+                  className="input"
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  disabled={changingPwd}
+                />
+              </div>
+
+              <button type="submit" className="btn btn-primary btn-sm" disabled={changingPwd}>
+                <KeyRound size={14} />
+                {changingPwd ? "提交中..." : "修改密码"}
+              </button>
+            </form>
+          </div>
+        )}
       </div>
     </div>
   );

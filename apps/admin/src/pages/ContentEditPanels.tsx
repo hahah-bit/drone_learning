@@ -1,14 +1,103 @@
-import React from "react";
-import { RefreshCw, RotateCcw, Copy, ImagePlus, FileCode } from "lucide-react";
-import { AlertBanner, EmptyState, ErrorState, LoadingState, StatusBadge } from "../components";
+import React, { useState } from "react";
+import { RefreshCw, RotateCcw, Copy, ImagePlus, FileCode, MessageSquarePlus } from "lucide-react";
+import { AlertBanner, EmptyState, ErrorState, LoadingState, Modal, StatusBadge } from "../components";
 import { LocalDraftPayload, LocalDraftRecord } from "../lib/draftDb";
 import { formatDateTime, getErrorMessage } from "../lib/utils";
 
 const TEMPLATES: Record<string, string> = {
   workflow: `## 前置条件\n- 硬件/系统要求：\n\n## 操作步骤\n1. \n2. \n\n## 验收标准\n- 验证结果：\n`,
   process: `## 日期与目标\n- 日期：\n\n## 尝试过程\n1. \n\n## 结果与证据\n- \n`,
-  issue: `## 现象\n\n## 环境\n- 硬件/系统/版本：\n\n## 排查过程\n\n## 根因\n\n## 解决方案\n\n## 验证结果\n`,
+  issue: `## 现象\n\n## 环境\n- 硬件/系统/版本：\n\n## 排查过程\n\n## 根因\n`,
 };
+
+export function IssueAnswerDialog({
+  disabled,
+  onAppend,
+}: {
+  disabled: boolean;
+  onAppend: (answer: string, markResolved: boolean) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [answer, setAnswer] = useState("");
+  const [markResolved, setMarkResolved] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+
+  function close() {
+    if (reading) return;
+    setOpen(false);
+    setAnswer("");
+    setMarkResolved(false);
+    setFileError(null);
+  }
+
+  async function readAnswerFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setFileError(null);
+    if (!/\.(md|markdown)$/i.test(file.name) || file.size > 2 * 1024 * 1024) {
+      setFileError("请选择 2 MiB 以内的 Markdown 文件（.md 或 .markdown）");
+      return;
+    }
+    setReading(true);
+    try {
+      const contents = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()).trim();
+      if (!contents) {
+        setFileError("所选文件没有正文");
+        return;
+      }
+      setAnswer((previous) => previous.trimEnd() ? `${previous.trimEnd()}\n\n${contents}` : contents);
+    } catch {
+      setFileError("无法读取 Markdown，请检查文件是否为 UTF-8 编码");
+    } finally {
+      setReading(false);
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className="btn btn-sm" disabled={disabled} onClick={() => setOpen(true)}>
+        <MessageSquarePlus size={14} /> 追加解决回答
+      </button>
+      <Modal open={open} title="追加解决回答" onClose={close}>
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          if (disabled || reading || !answer.trim()) return;
+          onAppend(answer.trim(), markResolved);
+          close();
+        }}>
+          {fileError && <AlertBanner kind="error" message={fileError} />}
+          <div className="form-group">
+            <label className="form-label" htmlFor="issue-answer">解决回答（Markdown）</label>
+            <textarea
+              id="issue-answer"
+              className="input"
+              rows={7}
+              autoFocus
+              value={answer}
+              onChange={(event) => setAnswer(event.target.value)}
+              placeholder="填写解决步骤和验证结果"
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="issue-answer-file">或导入 Markdown 回答（可选）</label>
+            <input id="issue-answer-file" className="input" type="file" accept=".md,.markdown" disabled={reading} onChange={readAnswerFile} />
+          </div>
+          <label>
+            <input type="checkbox" checked={markResolved} onChange={(event) => setMarkResolved(event.target.checked)} /> 将问题标记为已解决
+          </label>
+          <p className="small muted">回答会追加到当前问题正文，发布后可在原问题页面查看。</p>
+          <div className="modal-footer">
+            <button type="button" className="btn" disabled={reading} onClick={close}>取消</button>
+            <button type="submit" className="btn btn-primary" disabled={disabled || reading || !answer.trim()}>追加到草稿</button>
+          </div>
+        </form>
+      </Modal>
+    </>
+  );
+}
 
 export function DocumentMetaForm({
   doc,
@@ -355,6 +444,7 @@ export function DocumentRevisionsPanel({
   isError,
   error,
   restoringId,
+  disabled,
   onRefetch,
   onRestore,
 }: {
@@ -364,6 +454,7 @@ export function DocumentRevisionsPanel({
   isError: boolean;
   error: unknown;
   restoringId: string | null;
+  disabled: boolean;
   onRefetch: () => void;
   onRestore: (rev: any) => void;
 }) {
@@ -425,7 +516,7 @@ export function DocumentRevisionsPanel({
                     <button
                       type="button"
                       className="btn btn-sm"
-                      disabled={restoringId === rev.id}
+                      disabled={disabled}
                       onClick={() => onRestore(rev)}
                     >
                       <RotateCcw size={13} />

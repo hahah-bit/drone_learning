@@ -53,13 +53,14 @@ from app.services.content import (
     chapter_subtree_height,
     compute_content_hash,
     compute_has_unpublished_changes,
+    create_document_draft,
     create_revision_from_draft,
     extract_metadata,
-    generate_unique_slug,
     is_chapter_descendant,
     normalize_metadata,
     validate_and_sync_draft_assets,
     validate_assets_ready_for_publish,
+    validate_draft_chapter,
 )
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin-content"])
@@ -138,17 +139,6 @@ def _load_doc_or_404(db: Session, doc_id: str, *, allow_deleted: bool = False) -
     if doc is None or (not allow_deleted and doc.deleted_at is not None):
         raise ApiError(404, "NOT_FOUND", "Document not found")
     return doc
-
-
-def _verify_chapter_active(db: Session, chapter_id: str | None) -> Chapter | None:
-    if chapter_id is None:
-        return None
-    chapter = db.execute(
-        select(Chapter).where(Chapter.id == chapter_id, Chapter.deleted_at.is_(None))
-    ).scalar_one_or_none()
-    if chapter is None:
-        raise ApiError(422, "INVALID_CHAPTER", "Chapter does not exist or has been deleted")
-    return chapter
 
 
 def _verify_related_workflow(db: Session, related_workflow_id: str | None, self_doc_id: str | None = None) -> None:
@@ -247,57 +237,23 @@ def create_document(
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db),
 ) -> AdminDocumentDetail:
-    _verify_chapter_active(db, payload.chapter_id)
     _verify_related_workflow(db, payload.related_workflow_id)
-    slug = generate_unique_slug(db, payload.title, payload.slug)
-
-    meta = normalize_metadata(
-        tags=payload.tags,
-        cover_asset_id=payload.cover_asset_id,
-        related_workflow_id=payload.related_workflow_id,
-        issue_status=payload.issue_status,
-        environment=payload.environment,
-    )
-    content_hash = compute_content_hash(
-        title=payload.title,
-        summary=payload.summary,
-        body_md=payload.body_md,
-        chapter_id=payload.chapter_id,
-        metadata=meta,
-    )
-    now = utcnow()
-    doc = Document(
-        type=payload.type,
-        slug=slug,
-        status="draft",
-        version=1,
-        created_by=auth.user.id,
-        updated_by=auth.user.id,
-        created_at=now,
-        updated_at=now,
-    )
-    db.add(doc)
-    db.flush()
-
-    draft = DocumentDraft(
-        document_id=doc.id,
-        title=payload.title,
-        summary=payload.summary,
-        body_md=payload.body_md,
-        chapter_id=payload.chapter_id,
-        metadata_json=meta,
-        content_hash=content_hash,
-        updated_by=auth.user.id,
-        updated_at=now,
-    )
-    db.add(draft)
-    db.flush()
-
-    validate_and_sync_draft_assets(
+    doc = create_document_draft(
         db,
-        document_id=doc.id,
-        body_md=draft.body_md,
-        cover_asset_id=meta.get("cover_asset_id"),
+        doc_type=payload.type,
+        title=payload.title,
+        summary=payload.summary,
+        body_md=payload.body_md,
+        chapter_id=payload.chapter_id,
+        metadata=normalize_metadata(
+            tags=payload.tags,
+            cover_asset_id=payload.cover_asset_id,
+            related_workflow_id=payload.related_workflow_id,
+            issue_status=payload.issue_status,
+            environment=payload.environment,
+        ),
+        actor_id=auth.user.id,
+        explicit_slug=payload.slug,
     )
     record_audit(
         db,
@@ -309,7 +265,6 @@ def create_document(
     )
     db.commit()
 
-    doc = _load_doc_or_404(db, doc.id)
     return _build_admin_doc_detail(doc)
 
 
@@ -362,7 +317,7 @@ def patch_document_draft(
         draft.body_md = fields.body_md if fields.body_md is not None else ""
 
     if "chapter_id" in provided:
-        _verify_chapter_active(db, fields.chapter_id)
+        validate_draft_chapter(db, fields.chapter_id)
         draft.chapter_id = fields.chapter_id
 
     meta = extract_metadata(draft.metadata_json)

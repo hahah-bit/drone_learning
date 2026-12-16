@@ -12,11 +12,12 @@
 - HackerTube：首次实现时实取样本验证；不可用则记录 source_unavailable 并保留 JSONL 快照导入入口，不猜 schema。
 
 ## 安全
-- 仓库公开：两名管理员初始密码绝不进入任何提交文件；seed 仅从 BOOTSTRAP_ADMIN_1/2_PASSWORD 环境变量读取，.env.example 为占位符。
-- 密码 Argon2id 哈希；会话 token 只存哈希，HttpOnly Cookie；写请求校验 CSRF token 与 Origin。
+- 管理端默认由部署网关校验访问口令。浏览器自动建立会话，审计使用共享管理身份。
+- 保留可选的应用内密码模式，首次创建账号时从环境读取初始密码并用 Argon2id 哈希存储。两种模式都使用 HttpOnly Cookie，会话只存令牌哈希，写请求校验 CSRF 令牌与来源。
 
 ## 状态枚举（契约，M0 固定）
 - 文档类型：workflow / process / issue；文档状态：draft / published / offline（软删除 deleted_at）
+- 实践笔记沿用 process，允许独立发布或关联 workflow。解决回答作为 issue 正文的 Markdown 章节，随该问题发布新版。
 - 问题状态：open / investigating / resolved
 - 看板状态（显示顺序）：todo 待执行、pending_approval 待审批、in_progress 进行中、done 已完成、pending_verification 待验证
 - 资源类型：video / paper / project；采集来源：hackertube / github / pmlr / openreview

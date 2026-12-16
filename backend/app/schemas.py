@@ -6,6 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.config import AdminAuthMode
+
 DocumentType = Literal["workflow", "process", "issue"]
 DocumentStatus = Literal["draft", "published", "offline"]
 IssueStatus = Literal["open", "investigating", "resolved"]
@@ -85,6 +87,11 @@ class UserOut(BaseModel):
 class AuthSessionResponse(BaseModel):
     user: UserOut
     csrf_token: str
+
+
+class AdminSessionResponse(BaseModel):
+    mode: AdminAuthMode
+    session: AuthSessionResponse | None
 
 
 class PasswordChangeRequest(BaseModel):

@@ -19,8 +19,8 @@ export default async function ProcessArticlePage({
   return (
     <ArticleView
       slug={slug}
-      sectionHref="/tutorials"
-      sectionLabel="教程目录"
+      sectionHref="/tutorials?type=process"
+      sectionLabel="实践笔记"
     />
   );
 }

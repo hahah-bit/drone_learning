@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from fastapi import Depends, Request
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import Settings, get_settings
@@ -14,6 +15,8 @@ from app.core.security import compute_csrf_token, hash_session_token, verify_csr
 from app.models import User, UserSession
 
 SESSION_COOKIE_NAME = "session"
+GATEWAY_USER_ID = "826bc872-e285-47ee-97d4-a23cf42a2f3d"
+GATEWAY_USERNAME = "gateway-admin"
 
 
 @dataclass
@@ -53,18 +56,10 @@ def validate_origin(request: Request, settings: Settings) -> None:
         )
 
 
-def get_auth_context(
-    request: Request,
-    db: Session = Depends(get_db),
-    settings: Settings = Depends(get_settings_dep),
-) -> AuthContext:
+def find_auth_context(request: Request, db: Session, settings: Settings) -> AuthContext | None:
     raw_token = request.cookies.get(SESSION_COOKIE_NAME)
     if not raw_token:
-        raise ApiError(
-            status_code=401,
-            code="UNAUTHORIZED",
-            message="Authentication required",
-        )
+        return None
 
     token_hash = hash_session_token(raw_token)
     now = utcnow()
@@ -80,12 +75,9 @@ def get_auth_context(
         or user_session.expires_at <= now
         or user_session.user is None
         or not user_session.user.is_active
+        or (user_session.user_id == GATEWAY_USER_ID) != (settings.admin_auth_mode == "gateway")
     ):
-        raise ApiError(
-            status_code=401,
-            code="UNAUTHORIZED",
-            message="Session is invalid or expired",
-        )
+        return None
 
     csrf_token = compute_csrf_token(raw_token, settings.session_secret)
     return AuthContext(
@@ -94,6 +86,40 @@ def get_auth_context(
         raw_token=raw_token,
         csrf_token=csrf_token,
     )
+
+
+def get_auth_context(
+    request: Request,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings_dep),
+) -> AuthContext:
+    auth = find_auth_context(request, db, settings)
+    if auth is None:
+        raise ApiError(401, "UNAUTHORIZED", "Session is missing, invalid or expired")
+    return auth
+
+
+def get_or_create_gateway_user(db: Session) -> User:
+    existing = db.get(User, GATEWAY_USER_ID)
+    if existing is not None:
+        return existing
+
+    try:
+        with db.begin_nested():
+            user = User(
+                id=GATEWAY_USER_ID,
+                username=GATEWAY_USERNAME,
+                password_hash="!",
+                is_active=True,
+            )
+            db.add(user)
+            db.flush()
+    except IntegrityError:
+        existing = db.get(User, GATEWAY_USER_ID)
+        if existing is None:
+            raise
+        return existing
+    return user
 
 
 def get_current_user(auth: AuthContext = Depends(get_auth_context)) -> User:

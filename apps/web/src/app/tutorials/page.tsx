@@ -12,42 +12,57 @@ import {
 
 export const metadata: Metadata = {
   title: "教程目录",
-  description: "按学习章节整理的无人机从 0 到 1 最终流程教程目录。",
+  description: "按学习章节整理的无人机从 0 到 1 教程与实践笔记。",
 };
 
 type SearchParamsRecord = Record<string, string | string[] | undefined>;
+const CONTENT_TABS = [
+  { type: "workflow", label: "最终流程" },
+  { type: "process", label: "实践笔记" },
+] as const;
+type TutorialType = (typeof CONTENT_TABS)[number]["type"];
 
 function firstParam(val: string | string[] | undefined): string {
   if (Array.isArray(val)) return val[0] ?? "";
   return val ?? "";
 }
 
+function tutorialsHref(type: TutorialType, chapterId?: string): string {
+  const params = new URLSearchParams();
+  if (type === "process") params.set("type", type);
+  if (chapterId) params.set("chapter", chapterId);
+  const query = params.toString();
+  return query ? `/tutorials?${query}` : "/tutorials";
+}
+
 function ChapterDocRows({
   chapter,
   docMetaMap,
+  type,
   depth = 0,
 }: {
   chapter: NavChapter;
   docMetaMap: Map<string, DocumentListItem>;
+  type: TutorialType;
   depth?: number;
 }) {
-  const workflowDocs = (chapter.documents ?? []).filter(
-    (doc) => !doc.type || doc.type === "workflow",
+  const docs = (chapter.documents ?? []).filter(
+    (doc) => (doc.type ?? "workflow") === type,
   );
   const visibleChildren = (chapter.children ?? []).filter(
-    (child) => countChapterDocs(child, "workflow") > 0,
+    (child) => countChapterDocs(child, type) > 0,
   );
 
-  if (workflowDocs.length === 0 && visibleChildren.length === 0) {
+  if (docs.length === 0 && visibleChildren.length === 0) {
     return null;
   }
 
   return (
     <div>
       {depth > 0 ? <h3 className="chapter-sub-title">{chapter.title}</h3> : null}
-      {workflowDocs.length > 0 ? (
+      {docs.length > 0 ? (
         <ul className="row-list">
-          {workflowDocs.map((doc) => {
+          {docs.map((doc) => {
             const meta = docMetaMap.get(doc.slug);
             const dateStr = formatDate(meta?.updated_at || meta?.published_at);
             const tags = Array.isArray(meta?.tags) ? meta.tags : [];
@@ -55,7 +70,7 @@ function ChapterDocRows({
               <li key={doc.slug} className="row-item">
                 <div className="row-head">
                   <Link
-                    href={docHref({ slug: doc.slug, type: "workflow" })}
+                    href={docHref({ slug: doc.slug, type })}
                     className="row-title"
                   >
                     {doc.title}
@@ -87,6 +102,7 @@ function ChapterDocRows({
           key={child.id}
           chapter={child}
           docMetaMap={docMetaMap}
+          type={type}
           depth={depth + 1}
         />
       ))}
@@ -99,14 +115,16 @@ export default async function TutorialsPage({
 }: {
   searchParams: Promise<SearchParamsRecord>;
 }) {
-  const [sp, navigation, docsRes] = await Promise.all([
-    searchParams,
+  const sp = await searchParams;
+  const type = firstParam(sp.type) === "process" ? "process" : "workflow";
+  const allHref = tutorialsHref(type);
+  const [navigation, docsRes] = await Promise.all([
     getNavigation(),
-    getDocuments({ type: "workflow", page: 1, page_size: 100 }),
+    getDocuments({ type, page: 1, page_size: 100 }),
   ]);
 
   const chapters = (navigation?.chapters ?? []).filter(
-    (ch) => countChapterDocs(ch, "workflow") > 0,
+    (ch) => countChapterDocs(ch, type) > 0,
   );
 
   const requestedChapter = firstParam(sp.chapter).trim();
@@ -124,12 +142,27 @@ export default async function TutorialsPage({
         <h1 className="page-title">教程目录</h1>
         <p className="page-subtitle">
           {navigation?.course?.description?.trim() ||
-            "按学习顺序整理的最终流程教程，点击章节可快速定位对应内容。"}
+            "按章节浏览教程与实践笔记。"}
         </p>
       </header>
 
+      <div className="toolbar">
+        <nav className="filter-tabs" aria-label="教程内容类型">
+          {CONTENT_TABS.map((tab) => (
+            <Link
+              key={tab.type}
+              href={tutorialsHref(tab.type)}
+              className={`filter-tab ${tab.type === type ? "filter-tab-active" : ""}`}
+              aria-current={tab.type === type ? "page" : undefined}
+            >
+              {tab.label}
+            </Link>
+          ))}
+        </nav>
+      </div>
+
       {chapters.length === 0 ? (
-        <p className="empty-line">暂无已发布的教程章节。</p>
+        <p className="empty-line">{type === "process" ? "暂无已发布的实践笔记。" : "暂无已发布的教程章节。"}</p>
       ) : (
         <div className="docs-layout">
           <aside className="sticky-sidebar docs-sidebar glass" aria-label="章节导航">
@@ -137,7 +170,7 @@ export default async function TutorialsPage({
             <ul className="chapter-nav-list">
               <li>
                 <Link
-                  href="/tutorials"
+                  href={allHref}
                   className={`chapter-nav-link ${!activeChapter ? "chapter-nav-link-active" : ""}`}
                   aria-current={!activeChapter ? "page" : undefined}
                 >
@@ -147,12 +180,12 @@ export default async function TutorialsPage({
               </li>
               {chapters.map((chapter, idx) => {
                 const num = String(idx + 1).padStart(2, "0");
-                const count = countChapterDocs(chapter, "workflow");
+                const count = countChapterDocs(chapter, type);
                 const isActive = activeChapter?.id === chapter.id;
                 return (
                   <li key={chapter.id}>
                     <Link
-                      href={`/tutorials?chapter=${encodeURIComponent(chapter.id)}`}
+                      href={tutorialsHref(type, chapter.id)}
                       className={`chapter-nav-link ${isActive ? "chapter-nav-link-active" : ""}`}
                       aria-current={isActive ? "page" : undefined}
                     >
@@ -172,7 +205,7 @@ export default async function TutorialsPage({
             {displayedChapters.map((chapter) => {
               const chapterIndex = chapters.findIndex((c) => c.id === chapter.id);
               const num = String(chapterIndex + 1).padStart(2, "0");
-              const count = countChapterDocs(chapter, "workflow");
+              const count = countChapterDocs(chapter, type);
               return (
                 <section
                   key={chapter.id}
@@ -185,7 +218,7 @@ export default async function TutorialsPage({
                     <span className="roadmap-chapter-count">{count} 篇</span>
                     {activeChapter ? (
                       <Link
-                        href="/tutorials"
+                        href={allHref}
                         className="section-more"
                         style={{ marginLeft: "auto" }}
                       >
@@ -193,7 +226,7 @@ export default async function TutorialsPage({
                       </Link>
                     ) : null}
                   </div>
-                  <ChapterDocRows chapter={chapter} docMetaMap={docMetaMap} />
+                  <ChapterDocRows chapter={chapter} docMetaMap={docMetaMap} type={type} />
                 </section>
               );
             })}

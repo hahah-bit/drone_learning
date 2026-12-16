@@ -24,6 +24,7 @@ export interface LocalDraftRecord {
 const DB_NAME = "drone_admin_local_drafts";
 const DB_VERSION = 1;
 const STORE_NAME = "drafts";
+const pendingWrites = new Map<string, Promise<void>>();
 
 function openDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === "undefined") return Promise.resolve(null);
@@ -48,32 +49,45 @@ export function draftKey(userId: string, docId: string): string {
   return `${userId}:${docId}`;
 }
 
-export async function saveLocalDraft(record: LocalDraftRecord): Promise<void> {
-  const db = await openDb();
-  if (!db) return;
-  await new Promise<void>((resolve) => {
-    try {
-      const tx = db.transaction(STORE_NAME, "readwrite");
-      tx.objectStore(STORE_NAME).put(record);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-    } catch {
-      resolve();
-    }
+function writeLocalDraft(key: string, write: (store: IDBObjectStore) => void): Promise<void> {
+  const previous = pendingWrites.get(key) ?? Promise.resolve();
+  const pending = previous.then(async () => {
+    const db = await openDb();
+    if (!db) return;
+    await new Promise<void>((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => resolve();
+        write(tx.objectStore(STORE_NAME));
+      } catch {
+        resolve();
+      }
+    });
+    db.close();
+  }).finally(() => {
+    if (pendingWrites.get(key) === pending) pendingWrites.delete(key);
   });
-  db.close();
+  pendingWrites.set(key, pending);
+  return pending;
+}
+
+export function saveLocalDraft(record: LocalDraftRecord): Promise<void> {
+  return writeLocalDraft(record.key, (store) => { store.put(record); });
 }
 
 export async function getLocalDraft(
   userId: string,
   docId: string,
 ): Promise<LocalDraftRecord | null> {
+  const key = draftKey(userId, docId);
+  await pendingWrites.get(key);
   const db = await openDb();
   if (!db) return null;
   const result = await new Promise<LocalDraftRecord | null>((resolve) => {
     try {
       const tx = db.transaction(STORE_NAME, "readonly");
-      const req = tx.objectStore(STORE_NAME).get(draftKey(userId, docId));
+      const req = tx.objectStore(STORE_NAME).get(key);
       req.onsuccess = () => resolve((req.result as LocalDraftRecord) ?? null);
       req.onerror = () => resolve(null);
     } catch {
@@ -84,20 +98,9 @@ export async function getLocalDraft(
   return result;
 }
 
-export async function deleteLocalDraft(userId: string, docId: string): Promise<void> {
-  const db = await openDb();
-  if (!db) return;
-  await new Promise<void>((resolve) => {
-    try {
-      const tx = db.transaction(STORE_NAME, "readwrite");
-      tx.objectStore(STORE_NAME).delete(draftKey(userId, docId));
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-    } catch {
-      resolve();
-    }
-  });
-  db.close();
+export function deleteLocalDraft(userId: string, docId: string): Promise<void> {
+  const key = draftKey(userId, docId);
+  return writeLocalDraft(key, (store) => { store.delete(key); });
 }
 
 export async function clearUserLocalDrafts(userId: string): Promise<void> {

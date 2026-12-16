@@ -1,12 +1,12 @@
 import React, { useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Lock, LogIn } from "lucide-react";
-import { useAuth } from "../auth";
+import { RequireAuth, useAuth } from "../auth";
 import { AlertBanner } from "../components";
 import { getErrorMessage } from "../lib/utils";
 
 export function LoginPage() {
-  const { user, loading, login } = useAuth();
+  const { user, loading, error, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [username, setUsername] = useState("");
@@ -14,7 +14,10 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  if (!loading && user) {
+  if (loading || error) {
+    return <RequireAuth><Navigate to="/" replace /></RequireAuth>;
+  }
+  if (user) {
     return <Navigate to="/" replace />;
   }
 
@@ -64,7 +67,7 @@ export function LoginPage() {
         </div>
 
         <p className="small muted" style={{ marginTop: 8, marginBottom: 18 }}>
-          两位管理员共用这个后台，登录后可以写教程、管看板和资源。
+          使用管理员账号登录后可编辑内容、管理资源和看板。
         </p>
 
         {errorMsg && (

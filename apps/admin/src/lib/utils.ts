@@ -1,4 +1,9 @@
 import { ApiError } from "@drone/api-client";
+import { docTypeLabel } from "@drone/ui";
+
+export function adminDocTypeLabel(type: string): string {
+  return type === "process" ? "详细过程 / 笔记" : docTypeLabel(type);
+}
 
 export function extractItems<T = any>(res: any): T[] {
   if (!res) return [];

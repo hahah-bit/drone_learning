@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Upload, Search, Pencil, RotateCcw } from "lucide-react";
 import { api, apiJson } from "@drone/api-client";
-import { DOC_TYPES, docTypeLabel } from "@drone/ui";
+import { DOC_TYPES } from "@drone/ui";
 import {
   PageHeader,
   LoadingState,
@@ -15,6 +15,7 @@ import {
   Pagination,
 } from "../components";
 import {
+  adminDocTypeLabel,
   docStatusLabel,
   docStatusTone,
   extractItems,
@@ -24,6 +25,12 @@ import {
 } from "../lib/utils";
 
 const PAGE_SIZE = 20;
+
+interface MarkdownImportResult {
+  document_id: string;
+  title: string;
+  warnings: string[];
+}
 
 export function ContentListPage() {
   const navigate = useNavigate();
@@ -54,7 +61,7 @@ export function ContentListPage() {
   const [importChapterId, setImportChapterId] = useState<string>("");
   const [importing, setImporting] = useState(false);
   const [importErr, setImportErr] = useState<string | null>(null);
-  const [importResult, setImportResult] = useState<any | null>(null);
+  const [importResult, setImportResult] = useState<MarkdownImportResult | null>(null);
 
   const chaptersQuery = useQuery<any>({
     queryKey: ["admin", "chapters"],
@@ -108,6 +115,7 @@ export function ContentListPage() {
         type: newType,
         title: newTitle.trim(),
         chapter_id: newChapterId || null,
+        ...(newType === "issue" ? { issue_status: "open" } : {}),
       });
       await queryClient.invalidateQueries({ queryKey: ["admin", "documents"] });
       setCreateOpen(false);
@@ -134,7 +142,7 @@ export function ContentListPage() {
       fd.append("file", importFile);
       if (importType) fd.append("type", importType);
       if (importChapterId) fd.append("chapter_id", importChapterId);
-      const res = await api<any>("/api/v1/admin/imports/markdown", {
+      const res = await api<MarkdownImportResult>("/api/v1/admin/imports/markdown", {
         method: "POST",
         body: fd,
       });
@@ -158,19 +166,11 @@ export function ContentListPage() {
     }
   }
 
-  const importedDocId = importResult?.document?.id || importResult?.document_id || importResult?.id;
-  const importWarnings: string[] = [
-    ...(Array.isArray(importResult?.warnings) ? importResult.warnings : []),
-    ...(Array.isArray(importResult?.missing_references)
-      ? importResult.missing_references.map((m: string) => `缺失相对引用：${m}`)
-      : []),
-  ];
-
   return (
     <div>
       <PageHeader
         title="内容管理"
-        subtitle="管理最终流程、详细过程和问题与解决文档，支持 Markdown 与 ZIP 导入"
+        subtitle="管理教程、问题和笔记。解决回答可以追加到已有问题。"
         actions={
           <>
             <button
@@ -180,6 +180,7 @@ export function ContentListPage() {
                 setImportErr(null);
                 setImportResult(null);
                 setImportFile(null);
+                setImportType(DOC_TYPES.find(({ value }) => value === typeFilter)?.value ?? "workflow");
                 setImportOpen(true);
               }}
             >
@@ -190,6 +191,7 @@ export function ContentListPage() {
               className="btn btn-primary btn-sm"
               onClick={() => {
                 setCreateErr(null);
+                setNewType(DOC_TYPES.find(({ value }) => value === typeFilter)?.value ?? "workflow");
                 setCreateOpen(true);
               }}
             >
@@ -218,7 +220,7 @@ export function ContentListPage() {
             <option value="">全部类型</option>
             {DOC_TYPES.map((t) => (
               <option key={t.value} value={t.value}>
-                {t.label}
+                {adminDocTypeLabel(t.value)}
               </option>
             ))}
           </select>
@@ -306,7 +308,7 @@ export function ContentListPage() {
                         <div className="small muted">{doc.slug}</div>
                       </td>
                       <td>
-                        <StatusBadge tone="neutral">{docTypeLabel(doc.type)}</StatusBadge>
+                        <StatusBadge tone="neutral">{adminDocTypeLabel(doc.type)}</StatusBadge>
                       </td>
                       <td className="small muted">
                         {doc.chapter_id ? chapterMap.get(doc.chapter_id) || doc.chapter_id : "未分配"}
@@ -371,7 +373,7 @@ export function ContentListPage() {
             >
               {DOC_TYPES.map((t) => (
                 <option key={t.value} value={t.value}>
-                  {t.label}
+                  {adminDocTypeLabel(t.value)}
                 </option>
               ))}
             </select>
@@ -441,37 +443,29 @@ export function ContentListPage() {
         {importResult && (
           <AlertBanner kind="success" message="导入完成，已生成草稿。">
             <div className="small" style={{ marginTop: 6 }}>
-              {importResult.title && <div>文档标题：{importResult.title}</div>}
-              {typeof importResult.uploaded_assets_count === "number" && (
-                <div>已导入媒体：{importResult.uploaded_assets_count} 个</div>
-              )}
-              {Array.isArray(importResult.uploaded_assets) && (
-                <div>已导入媒体：{importResult.uploaded_assets.length} 个</div>
-              )}
-              {importWarnings.length > 0 && (
+              <div>文档标题：{importResult.title}</div>
+              {importResult.warnings.length > 0 && (
                 <div style={{ marginTop: 6 }}>
-                  <strong>警告 / 缺失引用：</strong>
+                  <strong>导入提醒</strong>
                   <ul style={{ margin: "4px 0 0 18px", padding: 0 }}>
-                    {importWarnings.map((w, idx) => (
-                      <li key={idx}>{typeof w === "string" ? w : JSON.stringify(w)}</li>
+                    {importResult.warnings.map((warning, index) => (
+                      <li key={`${index}-${warning}`}>{warning}</li>
                     ))}
                   </ul>
                 </div>
               )}
-              {importedDocId && (
-                <div style={{ marginTop: 10 }}>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={() => {
-                      setImportOpen(false);
-                      navigate(`/content/${importedDocId}`);
-                    }}
-                  >
-                    前往编辑该草稿
-                  </button>
-                </div>
-              )}
+              <div style={{ marginTop: 10 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    setImportOpen(false);
+                    navigate(`/content/${importResult.document_id}`);
+                  }}
+                >
+                  前往编辑该草稿
+                </button>
+              </div>
             </div>
           </AlertBanner>
         )}
@@ -479,7 +473,7 @@ export function ContentListPage() {
         <form onSubmit={handleImportSubmit}>
           <div className="form-group">
             <label className="form-label" htmlFor="import-file">
-              选择文件（支持 .md 单文件或含图片资源的 .zip 资料包）
+              选择 Markdown 文件或含图片资源的 ZIP 资料包
             </label>
             <input
               id="import-file"
@@ -508,7 +502,7 @@ export function ContentListPage() {
               >
                 {DOC_TYPES.map((t) => (
                   <option key={t.value} value={t.value}>
-                    {t.label}
+                  {adminDocTypeLabel(t.value)}
                   </option>
                 ))}
               </select>

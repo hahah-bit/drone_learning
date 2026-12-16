@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import uuid
@@ -10,6 +11,7 @@ from sqlalchemy import select
 
 from app.core.db import Base, utcnow
 from app.core.security import verify_password
+from app.main import create_app
 from app.models import Asset, AssetReference, Board, Chapter, CollectorConfig, Course, User
 from app.seed import SeedError, seed_database
 from tests.conftest import (
@@ -26,10 +28,51 @@ def _csrf_headers(csrf: str) -> dict[str, str]:
     return {"X-CSRF-Token": csrf, "Origin": "http://localhost:5173"}
 
 
+def test_gateway_admin_uses_passwordless_sessions_with_csrf(test_db_url: str) -> None:
+    settings = make_test_settings(
+        test_db_url, admin_auth_mode="gateway",
+        bootstrap_admin_1_password="", bootstrap_admin_2_password="",
+    )
+    app = create_app(settings=settings, database_url=test_db_url)
+    Base.metadata.create_all(bind=app.state.engine)
+    try:
+        with app.state.session_factory() as db:
+            seed_database(db, settings)
+        with TestClient(app) as editor, TestClient(app) as second_editor:
+            session_url = "/api/v1/auth/session"
+            assert editor.get("/api/v1/admin/overview").status_code == 401
+            wrong_origin = editor.post(session_url, headers={"Origin": "https://unrelated.example"})
+            assert wrong_origin.status_code == 403
+            assert not editor.cookies
+
+            started = editor.post(session_url)
+            assert started.status_code == 200, started.text
+            session = started.json()["session"]
+            assert started.json()["mode"] == "gateway"
+            assert "HttpOnly" in started.headers["set-cookie"]
+            assert editor.post(session_url).json() == started.json()
+            other_session = second_editor.post(session_url).json()["session"]
+            assert other_session["user"] == session["user"]
+            assert other_session["csrf_token"] != session["csrf_token"]
+
+            chapters = editor.get("/api/v1/admin/chapters")
+            assert chapters.status_code == 200
+            assert chapters.json()["items"]
+            board_path = "/api/v1/admin/boards"
+            assert editor.post(board_path, json={"name": "课题板"}).status_code == 403
+            saved = editor.post(board_path, json={"name": "课题板"}, headers=_csrf_headers(session["csrf_token"]))
+            assert saved.status_code == 201, saved.text
+            disabled_login = editor.post("/api/v1/auth/login", json={"username": "gateway-admin", "password": "test"})
+            assert disabled_login.json()["code"] == "PASSWORD_AUTH_DISABLED"
+    finally:
+        app.state.engine.dispose()
+
+
 def test_health_and_anonymous_boundaries(client: TestClient) -> None:
     live = client.get("/health/live")
     assert live.status_code == 200
     assert live.json() == {"status": "ok"}
+    assert client.post("/api/v1/auth/session").json() == {"mode": "password", "session": None}
 
     ready = client.get("/health/ready")
     assert ready.status_code == 200
@@ -617,11 +660,14 @@ def test_seed_idempotent_and_does_not_reset_password(tmp_path: Path) -> None:
             [sys.executable, "-m", "app.seed"],
             cwd=str(backend_dir),
             env={
-                "PATH": "",
+                **os.environ,
                 "APP_ENV": "test",
                 "DATABASE_URL": db_url,
+                "ADMIN_AUTH_MODE": "password",
                 "BOOTSTRAP_ADMIN_1_USERNAME": TEST_ADMIN_1_USER,
                 "BOOTSTRAP_ADMIN_2_USERNAME": TEST_ADMIN_2_USER,
+                "BOOTSTRAP_ADMIN_1_PASSWORD": "",
+                "BOOTSTRAP_ADMIN_2_PASSWORD": "",
             },
             capture_output=True,
             text=True,

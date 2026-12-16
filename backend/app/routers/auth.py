@@ -17,16 +17,20 @@ from app.core.security import (
     verify_password,
 )
 from app.deps import (
+    GATEWAY_USER_ID,
     SESSION_COOKIE_NAME,
     AuthContext,
+    find_auth_context,
     get_auth_context,
     get_db,
+    get_or_create_gateway_user,
     get_settings_dep,
     require_csrf,
     validate_origin,
 )
 from app.models import User, UserSession
 from app.schemas import (
+    AdminSessionResponse,
     AuthSessionResponse,
     LoginRequest,
     PasswordChangeRequest,
@@ -54,6 +58,51 @@ def _set_session_cookie(response: Response, raw_token: str, settings: Settings) 
     )
 
 
+def _session_payload(user: User, csrf_token: str) -> AuthSessionResponse:
+    return AuthSessionResponse(
+        user=UserOut(id=user.id, username=user.username),
+        csrf_token=csrf_token,
+    )
+
+
+def _issue_session(db: Session, response: Response, settings: Settings, user: User) -> AuthSessionResponse:
+    now = utcnow()
+    raw_token = generate_session_token()
+    db.add(UserSession(
+        token_hash=hash_session_token(raw_token),
+        user_id=user.id,
+        expires_at=now + timedelta(seconds=SESSION_TTL_SECONDS),
+        created_at=now,
+    ))
+    db.commit()
+    _set_session_cookie(response, raw_token, settings)
+    return _session_payload(user, compute_csrf_token(raw_token, settings.session_secret))
+
+
+@router.post("/session", response_model=AdminSessionResponse)
+def start_admin_session(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings_dep),
+) -> AdminSessionResponse:
+    validate_origin(request, settings)
+    auth = find_auth_context(request, db, settings)
+    if auth is not None:
+        session = _session_payload(auth.user, auth.csrf_token)
+    elif settings.admin_auth_mode == "gateway":
+        user = get_or_create_gateway_user(db)
+        session = _issue_session(db, response, settings, user)
+    else:
+        session = None
+    return AdminSessionResponse(mode=settings.admin_auth_mode, session=session)
+
+
+def _require_password_mode(settings: Settings) -> None:
+    if settings.admin_auth_mode != "password":
+        raise ApiError(403, "PASSWORD_AUTH_DISABLED", "Password authentication is disabled")
+
+
 @router.post("/login", response_model=AuthSessionResponse)
 def login(
     payload: LoginRequest,
@@ -62,6 +111,7 @@ def login(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings_dep),
 ) -> AuthSessionResponse:
+    _require_password_mode(settings)
     validate_origin(request, settings)
 
     content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
@@ -73,7 +123,7 @@ def login(
         )
 
     now = utcnow()
-    user = db.execute(select(User).where(User.username == payload.username)).scalar_one_or_none()
+    user = db.scalar(select(User).where(User.username == payload.username, User.id != GATEWAY_USER_ID))
 
     if user is not None and user.locked_until is not None:
         if user.locked_until > now:
@@ -103,14 +153,6 @@ def login(
     user.locked_until = None
     user.updated_at = now
 
-    raw_token = generate_session_token()
-    session_row = UserSession(
-        token_hash=hash_session_token(raw_token),
-        user_id=user.id,
-        expires_at=now + timedelta(seconds=SESSION_TTL_SECONDS),
-        created_at=now,
-    )
-    db.add(session_row)
     record_audit(
         db,
         actor_id=user.id,
@@ -118,14 +160,7 @@ def login(
         object_type="user",
         object_id=user.id,
     )
-    db.commit()
-
-    csrf_token = compute_csrf_token(raw_token, settings.session_secret)
-    _set_session_cookie(response, raw_token, settings)
-    return AuthSessionResponse(
-        user=UserOut(id=user.id, username=user.username),
-        csrf_token=csrf_token,
-    )
+    return _issue_session(db, response, settings, user)
 
 
 @router.post("/logout", response_model=StatusOkResponse)
@@ -158,10 +193,7 @@ def logout(
 
 @router.get("/me", response_model=AuthSessionResponse)
 def me(auth: AuthContext = Depends(get_auth_context)) -> AuthSessionResponse:
-    return AuthSessionResponse(
-        user=UserOut(id=auth.user.id, username=auth.user.username),
-        csrf_token=auth.csrf_token,
-    )
+    return _session_payload(auth.user, auth.csrf_token)
 
 
 @router.post("/password", response_model=AuthSessionResponse)
@@ -172,6 +204,7 @@ def change_password(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings_dep),
 ) -> AuthSessionResponse:
+    _require_password_mode(settings)
     if not verify_password(auth.user.password_hash, payload.old_password):
         raise ApiError(
             status_code=401,
@@ -190,14 +223,6 @@ def change_password(
         .values(revoked_at=now)
     )
 
-    new_raw_token = generate_session_token()
-    new_session = UserSession(
-        token_hash=hash_session_token(new_raw_token),
-        user_id=auth.user.id,
-        expires_at=now + timedelta(seconds=SESSION_TTL_SECONDS),
-        created_at=now,
-    )
-    db.add(new_session)
     record_audit(
         db,
         actor_id=auth.user.id,
@@ -205,11 +230,4 @@ def change_password(
         object_type="user",
         object_id=auth.user.id,
     )
-    db.commit()
-
-    new_csrf = compute_csrf_token(new_raw_token, settings.session_secret)
-    _set_session_cookie(response, new_raw_token, settings)
-    return AuthSessionResponse(
-        user=UserOut(id=auth.user.id, username=auth.user.username),
-        csrf_token=new_csrf,
-    )
+    return _issue_session(db, response, settings, auth.user)

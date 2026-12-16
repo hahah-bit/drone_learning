@@ -13,6 +13,7 @@ from app.core.config import Settings
 from app.core.errors import ApiError
 from app.deps import AuthContext, get_current_user, get_db, get_settings_dep, require_csrf
 from app.models import Asset, AssetReference, User
+from app.schemas import DocumentType
 from app.services.media import (
     build_content_disposition,
     delete_asset_with_protection,
@@ -233,6 +234,7 @@ def get_public_asset(
 def import_markdown(
     file: UploadFile = File(...),
     chapter_id: str | None = Form(default=None),
+    doc_type: DocumentType = Form(default="workflow", alias="type"),
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings_dep),
@@ -243,6 +245,7 @@ def import_markdown(
         upload_file=file,
         actor_id=auth.user.id,
         chapter_id=chapter_id,
+        doc_type=doc_type,
     )
     return MarkdownImportResponse(**result)
 

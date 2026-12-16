@@ -1370,6 +1370,148 @@
     }
    }
   },
+  "/api/v1/admin/board-members": {
+   "post": {
+    "tags": [
+     "admin-boards"
+    ],
+    "summary": "Add Member",
+    "operationId": "add_member_api_v1_admin_board_members_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BoardMemberRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/board-inbox": {
+   "get": {
+    "tags": [
+     "admin-boards"
+    ],
+    "summary": "Board Inbox",
+    "operationId": "board_inbox_api_v1_admin_board_inbox_get",
+    "parameters": [
+     {
+      "name": "member_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Member Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BoardInboxResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/tasks/{task_id}/acknowledge": {
+   "post": {
+    "tags": [
+     "admin-boards"
+    ],
+    "summary": "Acknowledge Task",
+    "operationId": "acknowledge_task_api_v1_admin_tasks__task_id__acknowledge_post",
+    "parameters": [
+     {
+      "name": "task_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Task Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AcknowledgeRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StatusOkResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/admin/boards": {
    "get": {
     "tags": [
@@ -1494,6 +1636,58 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/BoardUpdateRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BoardSummary"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/boards/{board_id}/priority-colors": {
+   "put": {
+    "tags": [
+     "admin-boards"
+    ],
+    "summary": "Set Priority Colors",
+    "operationId": "set_priority_colors_api_v1_admin_boards__board_id__priority_colors_put",
+    "parameters": [
+     {
+      "name": "board_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Board Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PriorityColorsRequest"
        }
       }
      }
@@ -1656,6 +1850,23 @@
         }
        ],
        "title": "Expected Board Version"
+      }
+     },
+     {
+      "name": "expected_version",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "minimum": 1
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Expected Version"
       }
      }
     ],
@@ -2694,10 +2905,327 @@
      }
     }
    }
+  },
+  "/api/v1/admin/sag2/settings": {
+   "get": {
+    "tags": [
+     "admin-sag2"
+    ],
+    "summary": "Get Assistant Settings",
+    "operationId": "get_assistant_settings_api_v1_admin_sag2_settings_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AssistantSettings"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/sag2/sources": {
+   "get": {
+    "tags": [
+     "admin-sag2"
+    ],
+    "summary": "List Sources",
+    "operationId": "list_sources_api_v1_admin_sag2_sources_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SourceList"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/sag2/sources/text": {
+   "post": {
+    "tags": [
+     "admin-sag2"
+    ],
+    "summary": "Import Text",
+    "operationId": "import_text_api_v1_admin_sag2_sources_text_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TextImport"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SourceInfo"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/sag2/sources/file": {
+   "post": {
+    "tags": [
+     "admin-sag2"
+    ],
+    "summary": "Import File",
+    "operationId": "import_file_api_v1_admin_sag2_sources_file_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_import_file_api_v1_admin_sag2_sources_file_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SourceInfo"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/sag2/sources/document": {
+   "post": {
+    "tags": [
+     "admin-sag2"
+    ],
+    "summary": "Import Document",
+    "operationId": "import_document_api_v1_admin_sag2_sources_document_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DocumentImport"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SourceInfo"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/sag2/sources/{source_id}": {
+   "patch": {
+    "tags": [
+     "admin-sag2"
+    ],
+    "summary": "Update Source",
+    "operationId": "update_source_api_v1_admin_sag2_sources__source_id__patch",
+    "parameters": [
+     {
+      "name": "source_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Source Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SourceUpdate"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SourceInfo"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "admin-sag2"
+    ],
+    "summary": "Delete Source",
+    "operationId": "delete_source_api_v1_admin_sag2_sources__source_id__delete",
+    "parameters": [
+     {
+      "name": "source_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Source Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StatusOkResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/sag2/chat": {
+   "post": {
+    "tags": [
+     "admin-sag2"
+    ],
+    "summary": "Chat",
+    "operationId": "chat_api_v1_admin_sag2_chat_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Question"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Answer"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
   "schemas": {
+   "AcknowledgeRequest": {
+    "properties": {
+     "expected_version": {
+      "type": "integer",
+      "minimum": 1.0,
+      "title": "Expected Version"
+     },
+     "member_id": {
+      "type": "string",
+      "title": "Member Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "expected_version",
+     "member_id"
+    ],
+    "title": "AcknowledgeRequest"
+   },
    "AdminCollectorConfigOut": {
     "properties": {
      "id": {
@@ -3571,6 +4099,52 @@
     ],
     "title": "AdminSessionResponse"
    },
+   "Answer": {
+    "properties": {
+     "answer": {
+      "type": "string",
+      "title": "Answer"
+     },
+     "provider": {
+      "type": "string",
+      "enum": [
+       "local",
+       "deepseek",
+       "openai"
+      ],
+      "title": "Provider",
+      "default": "local"
+     },
+     "model": {
+      "type": "string",
+      "title": "Model",
+      "default": "BM25"
+     },
+     "citations": {
+      "items": {
+       "$ref": "#/components/schemas/Citation"
+      },
+      "type": "array",
+      "title": "Citations"
+     },
+     "warning": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Warning"
+     }
+    },
+    "type": "object",
+    "required": [
+     "answer"
+    ],
+    "title": "Answer"
+   },
    "AssetDeleteResponse": {
     "properties": {
      "id": {
@@ -3753,6 +4327,27 @@
     ],
     "title": "AssetUploadResponse"
    },
+   "AssistantSettings": {
+    "properties": {
+     "providers": {
+      "items": {
+       "$ref": "#/components/schemas/ProviderInfo"
+      },
+      "type": "array",
+      "title": "Providers"
+     },
+     "web_search": {
+      "type": "boolean",
+      "title": "Web Search",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "providers"
+    ],
+    "title": "AssistantSettings"
+   },
    "AuthSessionResponse": {
     "properties": {
      "user": {
@@ -3850,6 +4445,9 @@
       "format": "date-time",
       "title": "Updated At"
      },
+     "priority_colors": {
+      "$ref": "#/components/schemas/PriorityColors"
+     },
      "columns": {
       "items": {
        "$ref": "#/components/schemas/BoardColumnOut"
@@ -3876,10 +4474,47 @@
      "created_by",
      "created_at",
      "updated_at",
+     "priority_colors",
      "columns",
      "tasks_by_status"
     ],
     "title": "BoardDetailResponse"
+   },
+   "BoardInboxResponse": {
+    "properties": {
+     "members": {
+      "items": {
+       "$ref": "#/components/schemas/UserOut"
+      },
+      "type": "array",
+      "title": "Members"
+     },
+     "member_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Member Id"
+     },
+     "pending": {
+      "items": {
+       "$ref": "#/components/schemas/TaskNotice"
+      },
+      "type": "array",
+      "title": "Pending"
+     }
+    },
+    "type": "object",
+    "required": [
+     "members",
+     "member_id",
+     "pending"
+    ],
+    "title": "BoardInboxResponse"
    },
    "BoardListResponse": {
     "properties": {
@@ -3896,6 +4531,21 @@
      "items"
     ],
     "title": "BoardListResponse"
+   },
+   "BoardMemberRequest": {
+    "properties": {
+     "username": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Username"
+     }
+    },
+    "type": "object",
+    "required": [
+     "username"
+    ],
+    "title": "BoardMemberRequest"
    },
    "BoardSummary": {
     "properties": {
@@ -3931,6 +4581,9 @@
       "type": "string",
       "format": "date-time",
       "title": "Updated At"
+     },
+     "priority_colors": {
+      "$ref": "#/components/schemas/PriorityColors"
      }
     },
     "type": "object",
@@ -3940,7 +4593,8 @@
      "version",
      "created_by",
      "created_at",
-     "updated_at"
+     "updated_at",
+     "priority_colors"
     ],
     "title": "BoardSummary"
    },
@@ -3956,6 +4610,45 @@
      "name"
     ],
     "title": "BoardUpdateRequest"
+   },
+   "Body_import_file_api_v1_admin_sag2_sources_file_post": {
+    "properties": {
+     "file": {
+      "type": "string",
+      "format": "binary",
+      "contentMediaType": "application/octet-stream",
+      "title": "File"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     },
+     "url": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2048
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Url"
+     }
+    },
+    "type": "object",
+    "required": [
+     "file"
+    ],
+    "title": "Body_import_file_api_v1_admin_sag2_sources_file_post"
    },
    "Body_import_hackertube_snapshot_api_v1_admin_collectors_hackertube_import_post": {
     "properties": {
@@ -4214,6 +4907,58 @@
     },
     "type": "object",
     "title": "ChapterUpdateRequest"
+   },
+   "Citation": {
+    "properties": {
+     "number": {
+      "type": "integer",
+      "title": "Number"
+     },
+     "source_id": {
+      "type": "string",
+      "title": "Source Id"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Url"
+     },
+     "section": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Section"
+     },
+     "excerpt": {
+      "type": "string",
+      "title": "Excerpt"
+     }
+    },
+    "type": "object",
+    "required": [
+     "number",
+     "source_id",
+     "title",
+     "url",
+     "section",
+     "excerpt"
+    ],
+    "title": "Citation"
    },
    "CollectionRunListResponse": {
     "properties": {
@@ -4916,6 +5661,21 @@
     ],
     "title": "DocumentDraftSaveResponse"
    },
+   "DocumentImport": {
+    "properties": {
+     "document_id": {
+      "type": "string",
+      "maxLength": 36,
+      "minLength": 1,
+      "title": "Document Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "document_id"
+    ],
+    "title": "DocumentImport"
+   },
    "DocumentPatchRequest": {
     "properties": {
      "expected_version": {
@@ -5198,6 +5958,29 @@
     "type": "object",
     "title": "HTTPValidationError"
    },
+   "HistoryItem": {
+    "properties": {
+     "role": {
+      "type": "string",
+      "enum": [
+       "user",
+       "assistant"
+      ],
+      "title": "Role"
+     },
+     "content": {
+      "type": "string",
+      "maxLength": 12000,
+      "title": "Content"
+     }
+    },
+    "type": "object",
+    "required": [
+     "role",
+     "content"
+    ],
+    "title": "HistoryItem"
+   },
    "LoginRequest": {
     "properties": {
      "username": {
@@ -5252,6 +6035,25 @@
    },
    "OverviewResponse": {
     "properties": {
+     "activity_start": {
+      "type": "string",
+      "format": "date",
+      "title": "Activity Start"
+     },
+     "daily_revisions": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Daily Revisions"
+     },
+     "document_totals": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Document Totals"
+     },
      "task_counts": {
       "$ref": "#/components/schemas/OverviewTaskCounts"
      },
@@ -5272,6 +6074,9 @@
     },
     "type": "object",
     "required": [
+     "activity_start",
+     "daily_revisions",
+     "document_totals",
      "task_counts",
      "recent_documents",
      "collectors"
@@ -5335,6 +6140,79 @@
      "new_password"
     ],
     "title": "PasswordChangeRequest"
+   },
+   "PriorityColors": {
+    "properties": {
+     "urgent": {
+      "type": "string",
+      "title": "Urgent",
+      "default": "#e5484d"
+     },
+     "high": {
+      "type": "string",
+      "title": "High",
+      "default": "#e58b22"
+     },
+     "normal": {
+      "type": "string",
+      "title": "Normal",
+      "default": "#3976d4"
+     },
+     "low": {
+      "type": "string",
+      "title": "Low",
+      "default": "#679473"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "PriorityColors"
+   },
+   "PriorityColorsRequest": {
+    "properties": {
+     "expected_board_version": {
+      "type": "integer",
+      "minimum": 1.0,
+      "title": "Expected Board Version"
+     },
+     "colors": {
+      "$ref": "#/components/schemas/PriorityColors"
+     }
+    },
+    "type": "object",
+    "required": [
+     "expected_board_version",
+     "colors"
+    ],
+    "title": "PriorityColorsRequest"
+   },
+   "ProviderInfo": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "enum": [
+       "local",
+       "deepseek",
+       "openai"
+      ],
+      "title": "Id"
+     },
+     "model": {
+      "type": "string",
+      "title": "Model"
+     },
+     "configured": {
+      "type": "boolean",
+      "title": "Configured"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "model",
+     "configured"
+    ],
+    "title": "ProviderInfo"
    },
    "PublicDocumentBrief": {
     "properties": {
@@ -5764,6 +6642,34 @@
        "issue"
       ],
       "title": "Type"
+     },
+     "summary": {
+      "type": "string",
+      "title": "Summary",
+      "default": ""
+     },
+     "reading_minutes": {
+      "type": "integer",
+      "title": "Reading Minutes",
+      "default": 1
+     },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Tags"
+     },
+     "cover_asset_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cover Asset Id"
      }
     },
     "type": "object",
@@ -5970,6 +6876,60 @@
     ],
     "title": "PublicSearchResponse"
    },
+   "Question": {
+    "properties": {
+     "question": {
+      "type": "string",
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Question"
+     },
+     "provider": {
+      "type": "string",
+      "enum": [
+       "local",
+       "deepseek",
+       "openai"
+      ],
+      "title": "Provider",
+      "default": "local"
+     },
+     "history": {
+      "items": {
+       "$ref": "#/components/schemas/HistoryItem"
+      },
+      "type": "array",
+      "maxItems": 12,
+      "title": "History"
+     },
+     "source_ids": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array",
+        "maxItems": 100
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Ids"
+     },
+     "web_search": {
+      "type": "boolean",
+      "title": "Web Search",
+      "default": false
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "question"
+    ],
+    "title": "Question"
+   },
    "SiteSettingsOut": {
     "properties": {
      "site_name": {
@@ -6045,6 +7005,125 @@
     "type": "object",
     "title": "SiteSettingsPatchRequest"
    },
+   "SourceInfo": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "file",
+       "text",
+       "document"
+      ],
+      "title": "Kind"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Url"
+     },
+     "document_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Document Id"
+     },
+     "document_type": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "workflow",
+         "process",
+         "issue"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Document Type"
+     },
+     "enabled": {
+      "type": "boolean",
+      "title": "Enabled"
+     },
+     "available": {
+      "type": "boolean",
+      "title": "Available",
+      "default": true
+     },
+     "chunk_count": {
+      "type": "integer",
+      "title": "Chunk Count"
+     },
+     "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Updated At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "title",
+     "url",
+     "document_id",
+     "document_type",
+     "enabled",
+     "chunk_count",
+     "updated_at"
+    ],
+    "title": "SourceInfo"
+   },
+   "SourceList": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/SourceInfo"
+      },
+      "type": "array",
+      "title": "Items"
+     }
+    },
+    "type": "object",
+    "required": [
+     "items"
+    ],
+    "title": "SourceList"
+   },
+   "SourceUpdate": {
+    "properties": {
+     "enabled": {
+      "type": "boolean",
+      "title": "Enabled"
+     }
+    },
+    "type": "object",
+    "required": [
+     "enabled"
+    ],
+    "title": "SourceUpdate"
+   },
    "StatusOkResponse": {
     "properties": {
      "status": {
@@ -6061,6 +7140,22 @@
      "title": {
       "type": "string",
       "title": "Title"
+     },
+     "priority": {
+      "type": "string",
+      "enum": [
+       "urgent",
+       "high",
+       "normal",
+       "low"
+      ],
+      "title": "Priority",
+      "default": "normal"
+     },
+     "require_ack": {
+      "type": "boolean",
+      "title": "Require Ack",
+      "default": true
      },
      "body_md": {
       "type": "string",
@@ -6162,6 +7257,27 @@
       ],
       "title": "Assignee Id"
      },
+     "priority": {
+      "type": "string",
+      "enum": [
+       "urgent",
+       "high",
+       "normal",
+       "low"
+      ],
+      "title": "Priority"
+     },
+     "require_ack": {
+      "type": "boolean",
+      "title": "Require Ack"
+     },
+     "acknowledged_by": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Acknowledged By"
+     },
      "start_date": {
       "anyOf": [
        {
@@ -6265,6 +7381,9 @@
      "title",
      "body_md",
      "assignee_id",
+     "priority",
+     "require_ack",
+     "acknowledged_by",
      "start_date",
      "due_date",
      "status",
@@ -6327,6 +7446,30 @@
       ],
       "title": "Target Status"
      },
+     "target_board_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Target Board Id"
+     },
+     "expected_target_board_version": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Target Board Version"
+     },
      "before_task_id": {
       "anyOf": [
        {
@@ -6366,14 +7509,47 @@
      "board_version": {
       "type": "integer",
       "title": "Board Version"
+     },
+     "target_board_version": {
+      "type": "integer",
+      "title": "Target Board Version"
      }
     },
     "type": "object",
     "required": [
      "task",
-     "board_version"
+     "board_version",
+     "target_board_version"
     ],
     "title": "TaskMoveResponse"
+   },
+   "TaskNotice": {
+    "properties": {
+     "board_id": {
+      "type": "string",
+      "title": "Board Id"
+     },
+     "board_name": {
+      "type": "string",
+      "title": "Board Name"
+     },
+     "task_id": {
+      "type": "string",
+      "title": "Task Id"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     }
+    },
+    "type": "object",
+    "required": [
+     "board_id",
+     "board_name",
+     "task_id",
+     "title"
+    ],
+    "title": "TaskNotice"
    },
    "TaskOut": {
     "properties": {
@@ -6403,6 +7579,27 @@
        }
       ],
       "title": "Assignee Id"
+     },
+     "priority": {
+      "type": "string",
+      "enum": [
+       "urgent",
+       "high",
+       "normal",
+       "low"
+      ],
+      "title": "Priority"
+     },
+     "require_ack": {
+      "type": "boolean",
+      "title": "Require Ack"
+     },
+     "acknowledged_by": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Acknowledged By"
      },
      "start_date": {
       "anyOf": [
@@ -6503,6 +7700,9 @@
      "title",
      "body_md",
      "assignee_id",
+     "priority",
+     "require_ack",
+     "acknowledged_by",
      "start_date",
      "due_date",
      "status",
@@ -6523,6 +7723,34 @@
       "type": "integer",
       "minimum": 1.0,
       "title": "Expected Version"
+     },
+     "priority": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "urgent",
+         "high",
+         "normal",
+         "low"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Priority"
+     },
+     "require_ack": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Require Ack"
      },
      "title": {
       "anyOf": [
@@ -6588,6 +7816,40 @@
      "expected_version"
     ],
     "title": "TaskUpdateRequest"
+   },
+   "TextImport": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Title"
+     },
+     "content": {
+      "type": "string",
+      "maxLength": 2000000,
+      "minLength": 1,
+      "title": "Content"
+     },
+     "url": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2048
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Url"
+     }
+    },
+    "type": "object",
+    "required": [
+     "title",
+     "content"
+    ],
+    "title": "TextImport"
    },
    "UserOut": {
     "properties": {

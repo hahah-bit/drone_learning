@@ -1,0 +1,15 @@
+.git
+**/.env
+**/.env.*
+**/*.db
+**/*.sqlite3
+**/*.db-*
+**/.venv
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/.next
+**/dist
+backend/media
+infra/certs
+backups

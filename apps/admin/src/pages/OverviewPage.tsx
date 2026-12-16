@@ -1,271 +1,133 @@
-import React from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import {
-  FileText,
-  FolderTree,
-  Image,
-  Kanban,
-  Radar,
-  Globe,
-  RefreshCw,
-  ArrowRight,
-  TriangleAlert,
-} from "lucide-react";
+import { ArrowUpRight, ChartNoAxesColumn, ChartSpline, Grid2x2, Plus, RefreshCw } from "lucide-react";
 import { api } from "@drone/api-client";
-import { BOARD_STATUSES, docTypeLabel } from "@drone/ui";
+import { BOARD_STATUSES } from "@drone/ui";
+import { LoadingState, ErrorState, EmptyState, StatusBadge } from "../components";
 import {
-  PageHeader,
-  LoadingState,
-  ErrorState,
-  EmptyState,
-  StatusBadge,
-} from "../components";
-import {
-  collectorHealthLabel,
-  collectorHealthTone,
-  docStatusLabel,
-  docStatusTone,
-  formatDateTime,
-  getErrorMessage,
+  collectorHealthLabel, collectorHealthTone, docStatusLabel, docStatusTone, formatDateTime, getErrorMessage,
 } from "../lib/utils";
 
-export function OverviewPage() {
-  const overviewQuery = useQuery<any>({
-    queryKey: ["admin", "overview"],
-    queryFn: () => api("/api/v1/admin/overview"),
+interface Overview {
+  activity_start: string;
+  daily_revisions: number[];
+  document_totals: Record<string, number>;
+  task_counts: Record<string, number>;
+  recent_documents: { id: string; title: string; status: string; updated_at: string; has_unpublished_changes: boolean }[];
+  collectors: { id: string; adapter: string; enabled: boolean; health: string; last_success_at?: string;
+    last_error_message?: string; last_error_code?: string }[];
+}
+
+const plots = [
+  { label: "点阵图", icon: Grid2x2 },
+  { label: "折线图", icon: ChartSpline },
+  { label: "柱状图", icon: ChartNoAxesColumn },
+];
+
+function Activity({ data, days }: { data: Overview; days: number }) {
+  const [plot, setPlot] = useState(0);
+  const [highlight, setHighlight] = useState<number | null>(null);
+  const series = data.daily_revisions.slice(-days);
+  const first = new Date(data.activity_start + "T00:00:00Z");
+  const dates = series.map((_, i) => {
+    const day = new Date(first);
+    day.setUTCDate(day.getUTCDate() + data.daily_revisions.length - days + i);
+    return (day.getUTCMonth()+1) + "/" + day.getUTCDate();
   });
-
-  const data = overviewQuery.data;
-  const taskCounts: Record<string, number> =
-    data?.task_counts ?? data?.tasks_by_status ?? data?.tasks ?? {};
-  const overdueCount: number = typeof taskCounts.overdue === "number" ? taskCounts.overdue : 0;
-  const recentDocs: any[] = Array.isArray(data?.recent_documents)
-    ? data.recent_documents
-    : Array.isArray(data?.documents)
-      ? data.documents
-      : [];
-  const collectors: any[] = Array.isArray(data?.collectors)
-    ? data.collectors
-    : Array.isArray(data?.collector_health)
-      ? data.collector_health
-      : [];
-
+  const max = Math.max(1, ...series);
+  const selected = highlight !== null && highlight < days ? highlight : days-1;
+  const points = series.map((n, i) => ((i+.5) / days * 1000) + "," + (190-n/max*168)).join(" ");
   return (
-    <div>
-      <PageHeader
-        title="工作台概览"
-        subtitle="查看项目任务进度、近期修改文档及外部资源采集健康状态"
-        actions={
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => overviewQuery.refetch()}
-            disabled={overviewQuery.isFetching}
-          >
-            <RefreshCw size={14} />
-            {overviewQuery.isFetching ? "刷新中..." : "刷新"}
-          </button>
-        }
-      />
-
-      {/* 快捷入口 */}
-      <div className="panel" style={{ marginBottom: 16 }}>
-        <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 10 }}>快捷入口</div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <Link to="/content" className="btn btn-primary btn-sm">
-            <FileText size={14} /> 内容管理 / 新建文档
-          </Link>
-          <Link to="/boards" className="btn btn-sm">
-            <Kanban size={14} /> 项目看板
-          </Link>
-          <Link to="/media" className="btn btn-sm">
-            <Image size={14} /> 媒体上传
-          </Link>
-          <Link to="/chapters" className="btn btn-sm">
-            <FolderTree size={14} /> 章节目录
-          </Link>
-          <Link to="/resources" className="btn btn-sm">
-            <Globe size={14} /> 资源管理
-          </Link>
-          <Link to="/collectors" className="btn btn-sm">
-            <Radar size={14} /> 采集管理
-          </Link>
+    <section className="panel analytics">
+      <div className="analytics-head">
+        <h2>内容动态</h2>
+        <div className="chart-controls">
+          {plots.map(({label, icon: Icon}, i) => <button key={label} aria-label={label} title={label}
+            onClick={() => setPlot(i)} aria-pressed={i === plot}><Icon size={15} /></button>)}
         </div>
       </div>
-
-      {overviewQuery.isLoading ? (
-        <div className="panel">
-          <LoadingState text="正在加载概览数据..." />
+      <div className="analytics-main">
+        <div className="totals">
+          <strong>{Object.values(data.document_totals).reduce((sum, n) => sum+n, 0)}</strong>
+          <span>篇文档</span>
+          <dl>
+            {["published", "draft", "offline"].map(status => (
+              <div key={status}><dt>{docStatusLabel(status)}</dt><dd>{data.document_totals[status] || 0}</dd></div>
+            ))}
+          </dl>
         </div>
-      ) : overviewQuery.isError ? (
-        <div className="panel">
-          <ErrorState
-            message={getErrorMessage(overviewQuery.error, "加载概览数据失败")}
-            onRetry={() => overviewQuery.refetch()}
-          />
+        <div>
+          <div className="chart-caption">每日保存快照 <b>{dates[selected]} · {series[selected]} 次</b></div>
+          <div className="activity-plot" key={days + "-" + plot} onMouseLeave={() => setHighlight(null)}>
+            {plot === 1 && <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
+              <polyline fill="none" stroke="currentColor" strokeWidth="1.6" vectorEffect="non-scaling-stroke" points={points} />
+            </svg>}
+            {series.map((value, i) => (
+              <button key={dates[i]} className={selected === i ? "selected" : ""} onFocus={() => setHighlight(i)}
+                onMouseEnter={() => setHighlight(i)} onClick={() => setHighlight(i)}
+                aria-label={dates[i] + " 保存 " + value + " 次"}>
+                {plot === 0 && <span className="dot-column">
+                  {Array.from({ length: 14 }, (_, j) => <i className={j < Math.ceil(14*value/max) ? "filled" : ""} key={j} />)}
+                </span>}
+                {plot === 1 && <i className="point" style={{ bottom: (5 + value/max*84) + "%" }} />}
+                {plot === 2 && <i className="bar" style={{ height: (value/max*84) + "%" }} />}
+                {(i % (days/7) === 0) && <small>{dates[i]}</small>}
+              </button>
+            ))}
+          </div>
         </div>
-      ) : (
-        <>
-          {/* 任务状态计数 */}
-          <div style={{ marginBottom: 16 }}>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                marginBottom: 10,
-                flexWrap: "wrap",
-                gap: 8,
-              }}
-            >
-              <h2 style={{ margin: 0, fontSize: 16 }}>任务状态统计</h2>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                {overdueCount > 0 && (
-                  <StatusBadge tone="danger">
-                    <TriangleAlert size={12} /> 逾期 {overdueCount} 项
-                  </StatusBadge>
-                )}
-                <Link to="/boards" className="small" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                  进入看板 <ArrowRight size={13} />
-                </Link>
-              </div>
-            </div>
-            <div className="grid-5">
-              {BOARD_STATUSES.map((st) => (
-                <div className="stat-card" key={st.value}>
-                  <div className="stat-label">{st.label}</div>
-                  <div className="stat-value">{Number(taskCounts[st.value] ?? 0)}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid-2">
-            {/* 近期文档 */}
-            <div className="panel">
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  marginBottom: 12,
-                }}
-              >
-                <h2 style={{ margin: 0, fontSize: 16 }}>近期修改文档</h2>
-                <Link to="/content" className="small">
-                  全部内容
-                </Link>
-              </div>
-              {recentDocs.length === 0 ? (
-                <EmptyState title="暂无文档" description="前往内容管理创建第一篇无人机教程" />
-              ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  {recentDocs.map((doc: any) => (
-                    <div
-                      key={doc.id}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: 10,
-                        paddingBottom: 10,
-                        borderBottom: "1px solid var(--border)",
-                      }}
-                    >
-                      <div style={{ minWidth: 0 }}>
-                        <Link
-                          to={`/content/${doc.id}`}
-                          style={{
-                            fontWeight: 600,
-                            display: "block",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {doc.title || "(无标题)"}
-                        </Link>
-                        <div className="small muted" style={{ marginTop: 3 }}>
-                          {docTypeLabel(doc.type)} · 更新于 {formatDateTime(doc.updated_at)}
-                        </div>
-                      </div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-                        <StatusBadge tone={docStatusTone(doc.status)}>
-                          {docStatusLabel(doc.status)}
-                        </StatusBadge>
-                        {doc.has_unpublished_changes && (
-                          <StatusBadge tone="accent">未发布改动</StatusBadge>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* 采集健康 */}
-            <div className="panel">
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  marginBottom: 12,
-                }}
-              >
-                <h2 style={{ margin: 0, fontSize: 16 }}>采集来源健康</h2>
-                <Link to="/collectors" className="small">
-                  管理采集
-                </Link>
-              </div>
-              {collectors.length === 0 ? (
-                <EmptyState title="暂无采集来源" description="尚未配置外部资源采集器" />
-              ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  {collectors.map((c: any) => (
-                    <div
-                      key={c.id || c.adapter}
-                      style={{
-                        paddingBottom: 10,
-                        borderBottom: "1px solid var(--border)",
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          gap: 8,
-                        }}
-                      >
-                        <strong style={{ fontSize: 14 }}>{c.adapter}</strong>
-                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                          <StatusBadge tone={c.enabled ? "accent" : "neutral"}>
-                            {c.enabled ? "已启用" : "已停用"}
-                          </StatusBadge>
-                          <StatusBadge tone={collectorHealthTone(c.health)}>
-                            {collectorHealthLabel(c.health)}
-                          </StatusBadge>
-                        </div>
-                      </div>
-                      <div className="small muted" style={{ marginTop: 4 }}>
-                        最后成功：{formatDateTime(c.last_success_at)}
-                      </div>
-                      {(c.last_error_code || c.last_error_message) && (
-                        <div className="small text-danger" style={{ marginTop: 3 }}>
-                          最近错误：{c.last_error_code ? `[${c.last_error_code}] ` : ""}
-                          {c.last_error_message || ""}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </>
-      )}
-    </div>
+      </div>
+      <div className="task-strip">
+        {BOARD_STATUSES.map(({value, label}) => <span key={value}>{label} <b>{data.task_counts[value]}</b></span>)}
+        {data.task_counts.overdue > 0 && <b className="text-danger">逾期 {data.task_counts.overdue}</b>}
+        <Link to="/boards" className="btn btn-primary btn-sm">进入看板 <ArrowUpRight size={14} /></Link>
+      </div>
+    </section>
   );
+}
+
+export function OverviewPage() {
+  const [days, setDays] = useState(28);
+  const query = useQuery({
+    queryKey: ["admin", "overview"],
+    queryFn: () => api<Overview>("/api/v1/admin/overview"),
+    staleTime: 0,
+  });
+  const data = query.data;
+  if (query.isError) return <ErrorState message={getErrorMessage(query.error, "加载失败")} onRetry={() => query.refetch()} />;
+  if (!data) return <LoadingState />;
+  return <div className="overview">
+    <div className="page-header">
+      <h1 className="page-title">工作台概览</h1>
+      <div className="page-actions">
+        <div className="chart-controls">
+          {[7, 14, 28].map(n => <button key={n} aria-pressed={days === n} onClick={() => setDays(n)}>{n} 天</button>)}
+        </div>
+        <button className="btn" aria-label="刷新概览" onClick={() => query.refetch()} disabled={query.isFetching}><RefreshCw size={14} /></button>
+        <Link to="/content?new=1" className="btn btn-primary"><Plus size={15} />新建文档</Link>
+      </div>
+    </div>
+    <Activity data={data} days={days} />
+    <div className="overview-lists">
+      <div className="panel">
+        <div className="analytics-head"><h2>近期修改</h2><Link to="/content">全部内容 <ArrowUpRight size={14} /></Link></div>
+        {!data.recent_documents.length && <EmptyState title="暂无文档" description="点击新建文档开始编写" />}
+        {data.recent_documents.map(doc => <Link key={doc.id} to={"/content/" + doc.id} className="overview-item">
+          <div><strong>{doc.title}</strong><small>{formatDateTime(doc.updated_at)}</small></div>
+          <StatusBadge tone={docStatusTone(doc.status)}>{doc.status === "published" && doc.has_unpublished_changes ? "有待发布改动" : docStatusLabel(doc.status)}</StatusBadge>
+        </Link>)}
+      </div>
+      <div className="panel">
+        <div className="analytics-head"><h2>资源采集</h2><Link to="/collectors">采集管理 <ArrowUpRight size={14} /></Link></div>
+        {!data.collectors.length && <p className="muted">暂无采集来源</p>}
+        {data.collectors.map(c => <div key={c.id} className="overview-item">
+          <div><strong>{c.adapter}</strong><small>{c.last_success_at ? formatDateTime(c.last_success_at) : "暂无采集记录"}</small>
+            {(c.last_error_message || c.last_error_code) && <small className="text-danger">{c.last_error_message || c.last_error_code}</small>}
+          </div>
+          <StatusBadge tone={c.enabled ? collectorHealthTone(c.health) : "neutral"}>{c.enabled ? collectorHealthLabel(c.health) : "已停用"}</StatusBadge>
+        </div>)}
+      </div>
+    </div>
+  </div>;
 }

@@ -215,3 +215,106 @@ def test_board_create_rename_and_anchor_validation(admin1_client: tuple[TestClie
         headers=_csrf_headers(csrf),
     )
     assert both_anchors.status_code == 422
+
+
+def test_move_across_boards_keeps_priority_and_guards_both_versions(admin1_client) -> None:
+    admin, csrf = admin1_client
+    headers = _csrf_headers(csrf)
+    base = "/api/v1/admin"
+    source = admin.get(f"{base}/boards").json()["items"][0]
+    destination = admin.post(f"{base}/boards", json={"name": "验收板"}, headers=headers).json()
+    target = f"{base}/boards/{destination['id']}"
+    colors = {**destination["priority_colors"], "urgent": "#6794f1"}
+    palette = admin.put(
+        f"{target}/priority-colors",
+        json={"expected_board_version": destination["version"], "colors": colors},
+        headers=headers,
+    )
+    assert palette.status_code == 200, palette.text
+    assert palette.json()["priority_colors"] == colors
+    assert admin.put(
+        f"{target}/priority-colors",
+        json={"expected_board_version": palette.json()["version"], "colors": {**colors, "high": colors["urgent"]}},
+        headers=headers,
+    ).status_code == 422
+
+    task = admin.post(
+        f"{base}/boards/{source['id']}/tasks", json={"title": "首批笔记", "priority": "urgent"}, headers=headers,
+    ).json()
+    anchor = admin.post(f"{target}/tasks", json={"title": "整理目录"}, headers=headers).json()
+    payload = {
+        "target_board_id": destination["id"],
+        "target_status": "todo",
+        "expected_version": task["version"],
+        "expected_board_version": task["board_version"],
+        "expected_target_board_version": destination["version"],
+        "before_task_id": anchor["id"],
+    }
+    task_url = f"{base}/tasks/{task['id']}"
+    assert admin.post(f"{task_url}/move", json=payload, headers=headers).status_code == 409
+    payload["expected_target_board_version"] = anchor["board_version"]
+    moved = admin.post(f"{task_url}/move", json=payload, headers=headers)
+    assert moved.status_code == 200, moved.text
+    result = moved.json()
+    assert result["board_version"] == task["board_version"] + 1
+    assert result["target_board_version"] == anchor["board_version"] + 1
+    assert result["task"]["priority"] == "urgent"
+    assert admin.get(f"{base}/boards/{source['id']}").json()["tasks_by_status"]["todo"] == []
+    assert [t["id"] for t in admin.get(target).json()["tasks_by_status"]["todo"]] == [task["id"], anchor["id"]]
+    assert admin.delete(task_url, params={"expected_version": task["version"]}, headers=headers).status_code == 409
+
+
+def test_knowledge_receipts_are_personal_and_reset_when_objective_changes(admin1_client, admin2_client) -> None:
+    admin, csrf = admin1_client
+    other, other_csrf = admin2_client
+    headers = _csrf_headers(csrf)
+    base = "/api/v1/admin"
+    board = admin.get(f"{base}/boards").json()["items"][0]
+    task = admin.post(f"{base}/boards/{board['id']}/tasks", json={"title": "共享目标"}, headers=headers).json()
+    inbox = f"{base}/board-inbox"
+    uid = admin.get(inbox).json()["member_id"]
+    path = f"{base}/tasks/{task['id']}"
+    payload = {"member_id": uid, "expected_version": task["version"]}
+    assert other.post(f"{path}/acknowledge", json=payload, headers=_csrf_headers(other_csrf)).status_code == 403
+    for _ in range(2):
+        assert admin.post(f"{path}/acknowledge", json=payload, headers=headers).status_code == 200
+    assert not admin.get(inbox).json()["pending"]
+    assert other.get(inbox).json()["pending"][0]["task_id"] == task["id"]
+    updated = admin.patch(path, json={"expected_version": 1, "priority": "high"}, headers=headers)
+    assert updated.json()["acknowledged_by"] == [uid]
+    updated = admin.patch(path, json={"expected_version": 2, "body_md": "新目标"}, headers=headers)
+    assert not updated.json()["acknowledged_by"]
+    assert admin.post(f"{path}/acknowledge", json=payload, headers=headers).status_code == 409
+    assert admin.get(inbox).json()["pending"][0]["task_id"] == task["id"]
+    assert admin.delete(path, headers=headers).status_code == 200
+    assert not other.get(inbox).json()["pending"]
+
+
+def test_gateway_members_are_distinct_without_password_accounts(test_app) -> None:
+    from dataclasses import replace
+
+    test_app.state.settings = replace(test_app.state.settings, admin_auth_mode="gateway")
+    base = "/api/v1/admin"
+    with TestClient(test_app) as client:
+        session = client.post("/api/v1/auth/session").json()["session"]
+        headers = _csrf_headers(session["csrf_token"])
+        members = [
+            client.post(f"{base}/board-members", json={"username": name}, headers=headers).json()
+            for name in ["陈一", "林二"]
+        ]
+        board = client.get(f"{base}/boards").json()["items"][0]
+        task = client.post(
+            f"{base}/boards/{board['id']}/tasks",
+            json={"title": "内容验收", "assignee_id": members[0]["id"]}, headers=headers,
+        ).json()
+        assert task["assignee_id"] == members[0]["id"]
+        ack = client.post(
+            f"{base}/tasks/{task['id']}/acknowledge",
+            json={"member_id": members[0]["id"], "expected_version": 1}, headers=headers,
+        )
+        assert ack.status_code == 200, ack.text
+        first = client.get(f"{base}/board-inbox", params={"member_id": members[0]["id"]}).json()
+        second = client.get(f"{base}/board-inbox", params={"member_id": members[1]["id"]}).json()
+        assert len(first["members"]) == 4  # Two existing accounts and two gateway members.
+        assert first["pending"] == []
+        assert second["pending"][0]["task_id"] == task["id"]

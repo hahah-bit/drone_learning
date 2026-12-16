@@ -74,7 +74,7 @@ export function BoardsPage() {
     <div>
       <PageHeader
         title="项目看板"
-        subtitle="两名管理员共同维护的轻量任务看板，支持待执行/待审批/进行中/已完成/待验证五状态"
+        subtitle="选择项目查看任务、调整优先级或确认团队目标。"
         actions={
           <button
             type="button"
@@ -113,7 +113,7 @@ export function BoardsPage() {
           <EmptyState title="暂无项目看板" description="点击右上角「新建看板」创建项目看板" />
         </div>
       ) : (
-        <div className="grid-auto">
+        <div className="grid-auto tb-boards">
           {boards.map((board: any) => (
             <div className="panel" key={board.id} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
@@ -176,7 +176,7 @@ export function BoardsPage() {
               </div>
 
               <div className="small muted">
-                版本 v{board.version ?? 1} · 更新于 {formatDateTime(board.updated_at)}
+                更新于 {formatDateTime(board.updated_at)}
               </div>
 
               <div style={{ marginTop: "auto", paddingTop: 6 }}>

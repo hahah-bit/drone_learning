@@ -4,6 +4,7 @@ const internalApiUrl = (process.env.INTERNAL_API_URL || "http://localhost:8000")
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  devIndicators: false,
   transpilePackages: ["@drone/ui", "@drone/content-renderer", "@drone/api-client"],
   async rewrites() {
     return [

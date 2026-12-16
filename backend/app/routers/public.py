@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -76,15 +78,27 @@ def get_navigation(db: Session = Depends(get_db)) -> PublicNavigationResponse:
     docs_by_chapter: dict[str, list[PublicNavDocument]] = {}
     if public_chapter_ids:
         rows = db.execute(
-            select_public_document_revisions(public_chapter_ids).order_by(
-                Document.published_at.asc(), Document.id.asc()
+            select_public_document_revisions(public_chapter_ids)
+            .with_only_columns(
+                Document.slug, Document.type, DocumentRevision.chapter_id, DocumentRevision.title,
+                DocumentRevision.summary, DocumentRevision.metadata_json,
+                func.length(DocumentRevision.body_md).label("chars"),
             )
-        ).all()
-        for doc, rev in rows:
-            if rev.chapter_id is not None:
-                docs_by_chapter.setdefault(rev.chapter_id, []).append(
-                    PublicNavDocument(slug=doc.slug, title=rev.title, type=doc.type)  # type: ignore[arg-type]
+            .order_by(Document.published_at.asc(), Document.id.asc())
+        )
+        for rev in rows:
+            meta = extract_metadata(rev.metadata_json)
+            docs_by_chapter.setdefault(rev.chapter_id, []).append(
+                PublicNavDocument(
+                    slug=rev.slug,
+                    title=rev.title,
+                    type=rev.type,
+                    summary=rev.summary,
+                    reading_minutes=max(1, math.ceil((rev.chars or 0) / 400)),
+                    tags=meta["tags"],
+                    cover_asset_id=meta["cover_asset_id"],
                 )
+            )
 
     children_by_parent: dict[tuple[str, str | None], list[Chapter]] = {}
     for cid in public_chapter_ids:
@@ -358,11 +372,29 @@ def list_public_resources(
     )
 
 
-
-
 @router.get("/settings")
 def get_public_settings(db: Session = Depends(get_db)) -> dict:
     row = db.execute(select(SiteSetting).where(SiteSetting.id == "default")).scalar_one_or_none()
     if row is None:
         return {"site_name": "无人机从 0 到 1", "site_description": ""}
-    return {"site_name": row.site_name, "site_description": row.site_description}
+    display = row.display_settings or {}
+    # Selections can outlive a publication or a chapter's visibility.
+    tutorial = display.get("featured_tutorial")
+    issue = display.get("featured_issue")
+    slugs = [slug for slug in (tutorial, issue) if isinstance(slug, str) and slug]
+    visible = {}
+    if slugs:
+        chapters, _, _ = get_public_chapter_ids(db)
+        visible = dict(db.execute(
+            select_public_document_revisions(chapters)
+            .with_only_columns(Document.slug, Document.type)
+            .where(Document.slug.in_(slugs))
+        ).all())
+    return {
+        "site_name": row.site_name,
+        "site_description": row.site_description,
+        "featured_tutorial": tutorial if isinstance(tutorial, str) and visible.get(tutorial) == "workflow" else None,
+        "featured_issue": issue if isinstance(issue, str) and visible.get(issue) == "issue" else None,
+        "show_updates": display.get("show_updates") is not False,
+        "show_issues": display.get("show_issues") is not False,
+    }

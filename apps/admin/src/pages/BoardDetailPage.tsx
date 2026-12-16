@@ -1,708 +1,519 @@
-import React, { useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import React, { useRef, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft,
-  Plus,
-  RefreshCw,
-  Calendar,
-  User as UserIcon,
-  TriangleAlert,
-  Pencil,
-  Trash2,
+  ArrowLeft, ArrowRight, BellRing, CalendarDays, Check, CheckCheck, GripVertical,
+  Palette, Pencil, Plus, RefreshCw, Trash2, UserRound,
 } from "lucide-react";
-import { api, apiJson } from "@drone/api-client";
-import { BOARD_STATUSES, BoardStatus } from "@drone/ui";
-import {
-  PageHeader,
-  AlertBanner,
-  LoadingState,
-  ErrorState,
-  StatusBadge,
-  Modal,
-} from "../components";
-import { extractItems, getErrorMessage, isTaskOverdue } from "../lib/utils";
+import { api, apiJson, ApiError, type TaskItem } from "@drone/api-client";
+import { BOARD_STATUSES, type BoardStatus, boardStatusLabel } from "@drone/ui";
+import { renderMarkdown } from "@drone/content-renderer";
+import { AlertBanner, ErrorState, LoadingState, Modal, PageHeader } from "../components";
+import { type AuthUser } from "../auth";
+import { formatDateTime, getErrorMessage } from "../lib/utils";
+import { BoardMemberPicker, useBoardInbox } from "./BoardInbox";
 
-interface TaskFormState {
-  title: string;
-  body_md: string;
-  assignee_id: string;
-  start_date: string;
-  due_date: string;
+const priorities = [
+  { id: "urgent", label: "紧急" },
+  { id: "high", label: "高" },
+  { id: "normal", label: "普通" },
+  { id: "low", label: "低" },
+] as const;
+type PaletteMap = Record<TaskItem["priority"], string>;
+
+interface Board {
+  id: string;
+  name: string;
+  version: number;
+  priority_colors: PaletteMap;
+}
+
+interface Task extends TaskItem {
   status: BoardStatus;
 }
 
-function emptyTaskForm(defaultStatus: BoardStatus = "todo"): TaskFormState {
-  return {
-    title: "",
-    body_md: "",
-    assignee_id: "",
-    start_date: "",
-    due_date: "",
-    status: defaultStatus,
-  };
+interface BoardDetail extends Board {
+  tasks_by_status: Record<BoardStatus, Task[]>;
 }
 
-function extractTasksByStatus(board: any): Record<string, any[]> {
-  const result: Record<string, any[]> = {};
-  for (const st of BOARD_STATUSES) result[st.value] = [];
+type TaskFields = Pick<Task, "title" | "priority" | "body_md" | "assignee_id" | "due_date" | "start_date" | "require_ack">;
+type Feedback = { kind: "success" | "error"; text: string };
+type Operation = (action: () => Promise<unknown>, message: string) => Promise<void>;
 
-  if (board?.tasks_by_status && typeof board.tasks_by_status === "object") {
-    for (const st of BOARD_STATUSES) {
-      const list = board.tasks_by_status[st.value];
-      if (Array.isArray(list)) {
-        result[st.value] = [...list].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-      }
-    }
-    return result;
-  }
-
-  if (Array.isArray(board?.columns)) {
-    for (const col of board.columns) {
-      if (col?.status && Array.isArray(col.tasks)) {
-        result[col.status] = [...col.tasks].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-      }
-    }
-    return result;
-  }
-
-  if (Array.isArray(board?.tasks)) {
-    for (const t of board.tasks) {
-      if (result[t.status]) result[t.status].push(t);
-    }
-    for (const st of BOARD_STATUSES) {
-      result[st.value].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-    }
-  }
-
-  return result;
+function TaskDates({ task }: { task: Task }) {
+  const { start_date: start, due_date: due } = task;
+  if (!start && !due) return null;
+  const text = start && due ? `${start} 至 ${due}` : start ? `${start} 开始` : `${due} 截止`;
+  return (
+    <span className={task.overdue ? "text-danger" : ""}>
+      <CalendarDays size={13} /> {text}{task.overdue && " · 逾期"}
+    </span>
+  );
 }
 
-function applyOptimisticMove(
-  board: any,
-  taskId: string,
-  targetStatus: BoardStatus,
-  beforeTaskId?: string,
-): any {
-  const byStatus = extractTasksByStatus(board);
-  let moved: any = null;
-  for (const st of BOARD_STATUSES) {
-    const idx = byStatus[st.value].findIndex((t) => t.id === taskId);
-    if (idx >= 0) {
-      [moved] = byStatus[st.value].splice(idx, 1);
-      break;
-    }
+function PriorityBadge({ task, colors }: { task: Task; colors: PaletteMap }) {
+  const priority = priorities.find((entry) => entry.id === task.priority);
+  return (
+    <span className="tb-priority" style={{ "--priority-color": colors[task.priority] } as React.CSSProperties}>
+      <i />{priority?.label}
+    </span>
+  );
+}
+
+function TaskEditor({
+  status, initial, members, busy, submit,
+}: {
+  status: BoardStatus;
+  initial: Task | null;
+  members: AuthUser[];
+  busy: boolean;
+  submit: (payload: TaskFields, status: BoardStatus) => void;
+}) {
+  const [error, setError] = useState("");
+  function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const title = String(data.get("title")).trim();
+    const start = String(data.get("start_date"));
+    const due = String(data.get("due_date"));
+    if (!title) return setError("请填写任务标题");
+    if (due && start && due < start) return setError("截止日期不能早于开始日期");
+    setError("");
+    submit({
+      title,
+      body_md: String(data.get("body_md")),
+      assignee_id: String(data.get("assignee_id")) || null,
+      start_date: start || null,
+      due_date: due || null,
+      require_ack: data.has("require_ack"),
+      priority: data.get("priority") as TaskItem["priority"],
+    }, (data.get("status") as BoardStatus) ?? status);
   }
-  if (!moved) return board;
 
-  const updatedTask = {
-    ...moved,
-    status: targetStatus,
-    overdue: isTaskOverdue(moved.due_date, targetStatus),
-  };
+  return (
+    <form onSubmit={save}>
+      {error && <AlertBanner kind="error" message={error} />}
+      <fieldset className="tb-fields" disabled={busy}>
+        <label className="form-group">
+          <span className="form-label">任务标题</span>
+          <input id="task-title" className="input" name="title" autoFocus required maxLength={200}
+            placeholder="简明描述任务目标" defaultValue={initial?.title} />
+        </label>
+        <label className="form-group">
+          <span className="form-label">目标与验收标准</span>
+          <textarea id="task-body" className="input" name="body_md" rows={4}
+            defaultValue={initial?.body_md ?? ""} placeholder="可使用 Markdown 记录任务细节和参考链接" />
+        </label>
+        <div className={initial ? "form-row" : "form-row-3"}>
+          <label className="form-group">
+            <span className="form-label">负责人</span>
+            <select id="task-assignee" name="assignee_id" className="input" defaultValue={initial?.assignee_id ?? ""}>
+              <option value="">未指派</option>
+              {initial?.assignee_id && !members.some((m) => m.id === initial.assignee_id) && (
+                <option value={initial.assignee_id}>原负责人</option>
+              )}
+              {members.map((m) => <option key={m.id} value={m.id}>{m.username}</option>)}
+            </select>
+          </label>
+          <label className="form-group">
+            <span className="form-label">优先级</span>
+            <select id="task-priority" name="priority" className="input" defaultValue={initial?.priority ?? "normal"}>
+              {priorities.map((p) => <option value={p.id} key={p.id}>{p.label}</option>)}
+            </select>
+          </label>
+          {!initial && (
+            <label className="form-group">
+              <span className="form-label">初始状态</span>
+              <select id="task-status" name="status" className="input" defaultValue={status}>
+                {BOARD_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+        <div className="form-row">
+          <label className="form-group">
+            <span className="form-label">开始日期</span>
+            <input id="task-start" type="date" name="start_date" className="input" defaultValue={initial?.start_date ?? ""} />
+          </label>
+          <label className="form-group">
+            <span className="form-label">截止日期</span>
+            <input id="task-due" type="date" name="due_date" className="input" defaultValue={initial?.due_date ?? ""} />
+          </label>
+        </div>
+        <label className="tb-require-ack">
+          <input type="checkbox" name="require_ack" defaultChecked={initial?.require_ack ?? true} />
+          通知全体管理员并要求逐人确认
+        </label>
+        {initial?.require_ack && <p className="form-hint">更改标题或目标后，所有成员需要重新确认。</p>}
+        <div className="modal-footer">
+          <button type="submit" className="btn btn-primary">
+            {busy ? "保存中…" : initial ? "保存修改" : "创建任务"}
+          </button>
+        </div>
+      </fieldset>
+    </form>
+  );
+}
 
-  const dest = byStatus[targetStatus] ?? [];
-  if (beforeTaskId) {
-    const insertAt = dest.findIndex((t) => t.id === beforeTaskId);
-    if (insertAt >= 0) dest.splice(insertAt, 0, updatedTask);
-    else dest.push(updatedTask);
-  } else {
-    dest.push(updatedTask);
-  }
-  byStatus[targetStatus] = dest;
+function PaletteEditor({ board, busy, run }: { board: Board; busy: boolean; run: Operation }) {
+  const [colors, setColors] = useState(board.priority_colors);
+  const distinct = new Set(Object.values(colors)).size === priorities.length;
+  return (
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      if (!distinct) return;
+      void run(() => apiJson(`/api/v1/admin/boards/${board.id}/priority-colors`, "PUT", {
+        expected_board_version: board.version, colors,
+      }), "已更新本看板的优先级配色");
+    }}>
+      <div className="tb-swatches">
+        {priorities.map((p) => (
+          <label key={p.id}>
+            <input type="color" disabled={busy} aria-label={`${p.label}优先级颜色`}
+              value={colors[p.id]}
+              onChange={(e) => setColors({ ...colors, [p.id]: e.target.value })} />
+            {p.label}
+            <small>{colors[p.id]}</small>
+          </label>
+        ))}
+      </div>
+      {!distinct && <AlertBanner kind="warning" message="请为各优先级选择不同颜色" />}
+      <div className="modal-footer">
+        <button type="submit" className="btn btn-primary" disabled={busy || !distinct}>保存配色</button>
+      </div>
+    </form>
+  );
+}
 
-  return {
-    ...board,
-    tasks_by_status: byStatus,
-    columns: BOARD_STATUSES.map((st) => ({
-      status: st.value,
-      label: st.label,
-      tasks: byStatus[st.value],
-    })),
-  };
+function ReadReceipts({ task, busy, run }: { task: Task; busy: boolean; run: Operation }) {
+  const inbox = useBoardInbox();
+  if (!task.require_ack) return null;
+  if (!inbox.data) return <p className="small muted">{inbox.isError ? "暂时无法读取成员" : "正在读取成员…"}</p>;
+  const { members, member_id } = inbox.data;
+  const pending = members.filter((member) => !task.acknowledged_by.includes(member.id));
+  const acknowledged = members.filter((member) => task.acknowledged_by.includes(member.id));
+
+  return (
+    <section className="tb-receipts">
+      <div className="tb-row">
+        <strong>全员知情 · {acknowledged.length}/{members.length}</strong>
+        {member_id && !task.acknowledged_by.includes(member_id) && (
+          <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => {
+            void run(() => apiJson(`/api/v1/admin/tasks/${task.id}/acknowledge`, "POST", {
+              expected_version: task.version, member_id,
+            }), "已确认知情");
+          }}><CheckCheck size={15} /> 我已知情</button>
+        )}
+      </div>
+      {pending.length > 0 && <p><BellRing size={14} /> 待确认　{pending.map((m) => m.username).join("、")}</p>}
+      {acknowledged.length > 0 && <p><Check size={14} /> 已知情　{acknowledged.map((m) => m.username).join("、")}</p>}
+      {!member_id && <BoardMemberPicker />}
+    </section>
+  );
 }
 
 export function BoardDetailPage() {
   const { id = "" } = useParams<{ id: string }>();
-  const queryClient = useQueryClient();
+  return <BoardWorkspace key={id} id={id} />;
+}
 
-  const [banner, setBanner] = useState<{ kind: "success" | "error" | "info"; text: string } | null>(null);
-  const [dragOverCol, setDragOverCol] = useState<string | null>(null);
-  const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
-  const [movingIds, setMovingIds] = useState<Record<string, boolean>>({});
-  const movingRef = useRef<Set<string>>(new Set());
-
-  // 任务新建/编辑弹窗
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingTask, setEditingTask] = useState<any | null>(null);
-  const [taskForm, setTaskForm] = useState<TaskFormState>(emptyTaskForm());
-  const [modalErr, setModalErr] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-
-  const boardQuery = useQuery<any>({
+function BoardWorkspace({ id }: { id: string }) {
+  const client = useQueryClient();
+  const [search, setSearch] = useSearchParams();
+  const [editor, setEditor] = useState<{ initial: Task | null; status: BoardStatus } | null>(null);
+  const [paletteBoard, setPaletteBoard] = useState<Board | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [busy, setBusy] = useState(false);
+  const mutating = useRef(false);
+  const [dragging, setDragging] = useState<Task | null>(null);
+  const [hover, setHover] = useState("");
+  const inbox = useBoardInbox();
+  const members = inbox.data?.members ?? [];
+  const boardQuery = useQuery({
     queryKey: ["admin", "board", id],
-    queryFn: () => api(`/api/v1/admin/boards/${id}`),
-    enabled: Boolean(id),
+    queryFn: () => api<BoardDetail>(`/api/v1/admin/boards/${id}`),
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  });
+  const boardsQuery = useQuery({
+    queryKey: ["admin", "boards"],
+    queryFn: () => api<{ items: Board[] }>("/api/v1/admin/boards"),
+    refetchOnWindowFocus: true,
   });
 
-  // 容错读取管理员列表（若接口不存在则返回空数组，不阻断页面）
-  const usersQuery = useQuery<any[]>({
-    queryKey: ["admin", "users"],
-    queryFn: async () => {
-      try {
-        const res = await api<any>("/api/v1/admin/users");
-        return extractItems<any>(res);
-      } catch {
-        return [];
-      }
-    },
-    staleTime: 300_000,
-    retry: false,
-  });
-
+  if (boardQuery.isPending) return <LoadingState text="正在打开看板…" />;
+  if (!boardQuery.data) return <ErrorState message="无法打开看板" onRetry={() => boardQuery.refetch()} />;
   const board = boardQuery.data;
-  const users = usersQuery.data ?? [];
-  const userMap = useMemo(
-    () => new Map(users.map((u: any) => [String(u.id), u.username || u.name || u.id])),
-    [users],
-  );
+  const boards = boardsQuery.data?.items ?? [board];
+  const taskId = search.get("task");
+  const current = Object.values(board.tasks_by_status).flat().find((task) => task.id === taskId);
+  const userName = (userId?: string | null) => members.find((m) => m.id === userId)?.username;
+  const modalOpen = Boolean(taskId || editor || paletteBoard);
 
-  const tasksByStatus = useMemo(() => extractTasksByStatus(board), [board]);
-
-  function findTaskById(taskId: string): any | null {
-    for (const st of BOARD_STATUSES) {
-      const found = tasksByStatus[st.value]?.find((t) => t.id === taskId);
-      if (found) return found;
-    }
-    return null;
+  function closeModal() {
+    setEditor(null);
+    setPaletteBoard(null);
+    if (taskId) setSearch({}, { replace: true });
   }
 
-  // 移动任务（拖拽和下拉共用，串行防重复 + 乐观更新 + 失败回滚并刷新）
-  async function handleMoveTask(
-    task: any,
-    targetStatus: BoardStatus,
-    beforeTaskId?: string,
-  ) {
-    if (!board || !task) return;
-    if (task.status === targetStatus && !beforeTaskId) return;
-    if (beforeTaskId === task.id) return;
-    if (movingRef.current.has(task.id)) return;
+  async function refresh() {
+    await Promise.all(["board", "boards", "board-inbox", "overview"].map((key) =>
+      client.invalidateQueries({ queryKey: ["admin", key] }),
+    ));
+  }
 
-    movingRef.current.add(task.id);
-    setMovingIds((prev) => ({ ...prev, [task.id]: true }));
-    setBanner(null);
-
-    const prevBoard = queryClient.getQueryData<any>(["admin", "board", id]);
-    const expectedBoardVersion = Number(prevBoard?.version ?? board.version ?? 1);
-
-    // 乐观更新界面
-    queryClient.setQueryData(["admin", "board", id], (cur: any) =>
-      cur ? applyOptimisticMove(cur, task.id, targetStatus, beforeTaskId) : cur,
-    );
-
+  async function run(action: () => Promise<unknown>, message: string) {
+    if (mutating.current) return;
+    mutating.current = true;
+    setBusy(true);
+    setFeedback(null);
     try {
-      const payload: Record<string, any> = {
-        expected_version: Number(task.version),
-        expected_board_version: expectedBoardVersion,
-        target_status: targetStatus,
-      };
-      if (beforeTaskId) {
-        payload.before_task_id = beforeTaskId;
+      await action();
+      closeModal();
+      setFeedback({ kind: "success", text: message });
+      await refresh();
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
+        await refresh();
       }
-
-      const res = await apiJson<any>(`/api/v1/admin/tasks/${task.id}/move`, "POST", payload);
-      if (res?.board_version) {
-        queryClient.setQueryData(["admin", "board", id], (cur: any) =>
-          cur ? { ...cur, version: res.board_version } : cur,
-        );
-      }
-      await queryClient.invalidateQueries({ queryKey: ["admin", "board", id] });
-      await queryClient.invalidateQueries({ queryKey: ["admin", "overview"] });
-    } catch (err) {
-      // 失败或 409：立即回滚本地乐观状态并刷新服务器最新状态
-      if (prevBoard) {
-        queryClient.setQueryData(["admin", "board", id], prevBoard);
-      }
-      setBanner({
-        kind: "error",
-        text: `移动任务失败，已回滚并刷新：${getErrorMessage(err)}`,
-      });
-      await queryClient.invalidateQueries({ queryKey: ["admin", "board", id] });
+      setFeedback({ kind: "error", text: getErrorMessage(error, "操作失败，请重试") });
     } finally {
-      movingRef.current.delete(task.id);
-      setMovingIds((prev) => {
-        const next = { ...prev };
-        delete next[task.id];
-        return next;
-      });
+      mutating.current = false;
+      setBusy(false);
     }
   }
 
-  function openCreateModal(defaultStatus: BoardStatus = "todo") {
-    setEditingTask(null);
-    setTaskForm(emptyTaskForm(defaultStatus));
-    setModalErr(null);
-    setModalOpen(true);
+  function move(task: Task, destination: Board, status: BoardStatus, before?: string, after?: string) {
+    if (before === task.id || after === task.id) return;
+    const sameBoard = board.id === destination.id;
+    if (sameBoard && status === task.status && !before && !after) {
+      const column = board.tasks_by_status[status];
+      if (column.at(-1)?.id === task.id) return;
+    }
+    void run(() => apiJson(`/api/v1/admin/tasks/${task.id}/move`, "POST", {
+      expected_version: task.version,
+      expected_board_version: board.version,
+      target_board_id: destination.id,
+      expected_target_board_version: sameBoard ? board.version : destination.version,
+      target_status: status,
+      before_task_id: before,
+      after_task_id: after,
+    }), `任务已移动至「${destination.name}」的${boardStatusLabel(status)}列`);
   }
 
-  function openEditModal(task: any) {
-    setEditingTask(task);
-    setTaskForm({
-      title: task.title || "",
-      body_md: task.body_md || "",
-      assignee_id: task.assignee_id || "",
-      start_date: task.start_date ? String(task.start_date).slice(0, 10) : "",
-      due_date: task.due_date ? String(task.due_date).slice(0, 10) : "",
-      status: (task.status as BoardStatus) || "todo",
+  function submit(fields: TaskFields, status: BoardStatus) {
+    if (editor?.initial) {
+      const original = editor.initial;
+      void run(() => apiJson(`/api/v1/admin/tasks/${original.id}`, "PATCH", {
+        ...fields, expected_version: original.version,
+      }), "任务已更新");
+    } else {
+      void run(() => apiJson(`/api/v1/admin/boards/${id}/tasks`, "POST", {
+        ...fields, status, expected_board_version: board.version,
+      }), "任务已创建");
+    }
+  }
+
+  function remove(task: Task) {
+    if (!window.confirm(`确认删除任务「${task.title}」？`)) return;
+    const query = new URLSearchParams({
+      expected_version: String(task.version), expected_board_version: String(board.version),
     });
-    setModalErr(null);
-    setModalOpen(true);
+    void run(() => api(`/api/v1/admin/tasks/${task.id}?${query}`, { method: "DELETE" }), "任务已删除");
   }
 
-  async function handleSaveTask(e: React.FormEvent) {
-    e.preventDefault();
-    if (!taskForm.title.trim()) {
-      setModalErr("请输入任务标题");
-      return;
-    }
-    if (taskForm.start_date && taskForm.due_date && taskForm.due_date < taskForm.start_date) {
-      setModalErr("截止日期不能早于开始日期");
-      return;
-    }
-    setSubmitting(true);
-    setModalErr(null);
-
-    try {
-      if (editingTask) {
-        // 规格 8.3 & TaskUpdateRequest(extra=forbid)：PATCH 不传 status/sort_order/board_id
-        await apiJson(`/api/v1/admin/tasks/${editingTask.id}`, "PATCH", {
-          expected_version: Number(editingTask.version),
-          title: taskForm.title.trim(),
-          body_md: taskForm.body_md,
-          assignee_id: taskForm.assignee_id.trim() || null,
-          start_date: taskForm.start_date || null,
-          due_date: taskForm.due_date || null,
-        });
-        setBanner({ kind: "success", text: "任务已更新" });
-      } else {
-        await apiJson(`/api/v1/admin/boards/${id}/tasks`, "POST", {
-          title: taskForm.title.trim(),
-          body_md: taskForm.body_md,
-          assignee_id: taskForm.assignee_id.trim() || null,
-          start_date: taskForm.start_date || null,
-          due_date: taskForm.due_date || null,
-          status: taskForm.status,
-          expected_board_version: board?.version ? Number(board.version) : undefined,
-        });
-        setBanner({ kind: "success", text: "任务已创建" });
-      }
-      setModalOpen(false);
-      await queryClient.invalidateQueries({ queryKey: ["admin", "board", id] });
-      await queryClient.invalidateQueries({ queryKey: ["admin", "overview"] });
-    } catch (err) {
-      setModalErr(getErrorMessage(err, editingTask ? "更新任务失败" : "创建任务失败"));
-    } finally {
-      setSubmitting(false);
-    }
+  function startTask(status: BoardStatus) {
+    setFeedback(null);
+    setEditor({ initial: null, status });
   }
 
-  async function handleDeleteTask() {
-    if (!editingTask || deleting) return;
-    if (!window.confirm(`确认删除任务「${editingTask.title}」？`)) return;
-    setDeleting(true);
-    setModalErr(null);
-    try {
-      const qs = new URLSearchParams();
-      if (editingTask.version) qs.set("expected_version", String(editingTask.version));
-      if (board?.version) qs.set("expected_board_version", String(board.version));
-      await api(`/api/v1/admin/tasks/${editingTask.id}?${qs.toString()}`, {
-        method: "DELETE",
-      });
-      setModalOpen(false);
-      setBanner({ kind: "success", text: `已删除任务「${editingTask.title}」` });
-      await queryClient.invalidateQueries({ queryKey: ["admin", "board", id] });
-      await queryClient.invalidateQueries({ queryKey: ["admin", "overview"] });
-    } catch (err) {
-      setModalErr(getErrorMessage(err, "删除任务失败"));
-    } finally {
-      setDeleting(false);
-    }
+  function dragEnd() {
+    setDragging(null);
+    setHover("");
   }
 
-  if (boardQuery.isLoading) {
-    return (
-      <div className="panel">
-        <LoadingState text="正在加载看板..." />
-      </div>
-    );
+  function dropTarget(zone: string, onDrop: (task: Task, event: React.DragEvent) => void) {
+    return {
+      onDragOver: (event: React.DragEvent) => {
+        if (!dragging || busy) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = "move";
+        setHover(zone);
+      },
+      onDragLeave: (event: React.DragEvent) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setHover((previous) => previous === zone ? "" : previous);
+        }
+      },
+      onDrop: (event: React.DragEvent) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (dragging && !busy) onDrop(dragging, event);
+        dragEnd();
+      },
+    };
   }
 
-  if (boardQuery.isError || !board) {
-    return (
-      <div className="panel">
-        <ErrorState
-          message={getErrorMessage(boardQuery.error, "加载看板详情失败")}
-          onRetry={() => boardQuery.refetch()}
-        />
-      </div>
-    );
-  }
+  const banner = feedback && <AlertBanner kind={feedback.kind} message={feedback.text} onClose={() => setFeedback(null)} />;
+  const modalTitle = paletteBoard ? "优先级配色" : editor ? (editor.initial ? "编辑任务" : "新建任务") : "任务详情";
 
   return (
-    <div>
+    <div className="tb-board">
       <PageHeader
         title={board.name}
-        subtitle={`看板版本 v${board.version ?? 1} · 支持卡片拖拽到目标列或使用下拉菜单修改状态`}
+        subtitle="拖动任务到状态列或其他看板，点击卡片查看目标和知情进度。"
         actions={
           <>
-            <Link to="/boards" className="btn btn-sm">
-              <ArrowLeft size={14} /> 全部看板
-            </Link>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => boardQuery.refetch()}
-              disabled={boardQuery.isFetching}
-            >
-              <RefreshCw size={14} /> 刷新
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => openCreateModal("todo")}
-            >
+            <Link to="/boards" className="btn btn-sm"><ArrowLeft size={14} /> 全部看板</Link>
+            <button className="btn btn-sm" title="刷新看板" aria-label="刷新看板" disabled={busy}
+              onClick={() => void refresh()}><RefreshCw size={14} /></button>
+            <button className="btn btn-sm" disabled={busy} onClick={() => {
+              setFeedback(null);
+              setPaletteBoard(board);
+            }}><Palette size={14} /> 配色</button>
+            <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => startTask("todo")}>
               <Plus size={14} /> 新建任务
             </button>
           </>
         }
       />
-
-      {banner && (
-        <AlertBanner
-          kind={banner.kind}
-          message={banner.text}
-          onClose={() => setBanner(null)}
-        />
+      {boardsQuery.isError && <AlertBanner kind="warning" message="读取其他看板失败，请刷新后重试" />}
+      {boardQuery.isError && <AlertBanner kind="warning" message="同步失败，当前内容可能已过期" />}
+      {!modalOpen && banner}
+      {boards.length > 1 && (
+        <nav className="tb-tabs" aria-label="切换看板或放置任务">
+          {boards.map((item) => (
+            <Link key={item.id} to={`/boards/${item.id}`}
+              aria-current={item.id === id ? "page" : undefined}
+              className={hover === item.id ? "tb-over" : ""}
+              {...dropTarget(item.id, (task) => {
+                if (item.id !== id) move(task, item, task.status);
+              })}>
+              {item.name}
+              {dragging && item.id !== id && <ArrowRight size={14} />}
+            </Link>
+          ))}
+        </nav>
       )}
-
-      {/* 五列看板（严格按 BOARD_STATUSES 顺序） */}
-      <div className="kanban-scroll">
-        <div className="kanban-grid">
-          {BOARD_STATUSES.map((col) => {
-            const colTasks = tasksByStatus[col.value] ?? [];
-            const isOver = dragOverCol === col.value;
-            return (
-              <div
-                key={col.value}
-                className={`kanban-col ${isOver ? "drag-over" : ""}`}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = "move";
-                  if (dragOverCol !== col.value) setDragOverCol(col.value);
-                }}
-                onDragLeave={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                    setDragOverCol((cur) => (cur === col.value ? null : cur));
-                  }
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragOverCol(null);
-                  const droppedId = e.dataTransfer.getData("text/plain") || draggingTaskId;
-                  setDraggingTaskId(null);
-                  if (!droppedId) return;
-                  const task = findTaskById(droppedId);
-                  if (task) {
-                    void handleMoveTask(task, col.value);
-                  }
-                }}
-              >
-                <div className="kanban-col-header">
-                  <span>
-                    {col.label} <span className="muted small">({colTasks.length})</span>
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    style={{ padding: "2px 6px" }}
-                    title={`在「${col.label}」新建任务`}
-                    onClick={() => openCreateModal(col.value)}
-                  >
-                    <Plus size={14} />
-                  </button>
-                </div>
-
-                {colTasks.length === 0 ? (
-                  <div className="small muted" style={{ textAlign: "center", padding: "22px 8px" }}>
-                    暂无任务，可拖拽至此
-                  </div>
-                ) : (
-                  colTasks.map((task: any) => {
-                    const overdue = isTaskOverdue(task.due_date, task.status, task.overdue);
-                    const isMoving = Boolean(movingIds[task.id]);
-                    const assigneeLabel =
-                      task.assignee_name ||
-                      (task.assignee_id ? userMap.get(String(task.assignee_id)) || task.assignee_id : "");
-
-                    return (
-                      <div
-                        key={task.id}
-                        className={`task-card ${overdue ? "overdue" : ""} ${isMoving ? "moving" : ""}`}
-                        draggable={!isMoving}
-                        onDragStart={(e) => {
-                          setDraggingTaskId(task.id);
-                          e.dataTransfer.setData("text/plain", task.id);
-                          e.dataTransfer.effectAllowed = "move";
-                        }}
-                        onDragEnd={() => {
-                          setDraggingTaskId(null);
-                          setDragOverCol(null);
-                        }}
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                        }}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setDragOverCol(null);
-                          const droppedId = e.dataTransfer.getData("text/plain") || draggingTaskId;
-                          setDraggingTaskId(null);
-                          if (!droppedId || droppedId === task.id) return;
-                          const dragged = findTaskById(droppedId);
-                          if (dragged) {
-                            void handleMoveTask(dragged, col.value, task.id);
-                          }
-                        }}
-                      >
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "flex-start",
-                            justifyContent: "space-between",
-                            gap: 6,
-                          }}
-                        >
-                          <div className="task-title">{task.title}</div>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            style={{ padding: 2, flexShrink: 0 }}
-                            onClick={() => openEditModal(task)}
-                            aria-label={`编辑任务 ${task.title}`}
-                          >
-                            <Pencil size={14} />
-                          </button>
-                        </div>
-
-                        <div className="task-meta">
-                          {assigneeLabel && (
-                            <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-                              <UserIcon size={12} /> {assigneeLabel}
-                            </span>
-                          )}
-                          {(task.start_date || task.due_date) && (
-                            <span
-                              className={overdue ? "text-danger" : ""}
-                              style={{ display: "inline-flex", alignItems: "center", gap: 3 }}
-                            >
-                              <Calendar size={12} />
-                              {task.start_date ? `${String(task.start_date).slice(0, 10)} ~ ` : "截止 "}
-                              {task.due_date ? String(task.due_date).slice(0, 10) : "未设"}
-                            </span>
-                          )}
-                        </div>
-
-                        {overdue && (
-                          <div style={{ marginBottom: 8 }}>
-                            <StatusBadge tone="danger">
-                              <TriangleAlert size={11} /> 已逾期
-                            </StatusBadge>
-                          </div>
-                        )}
-
-                        <select
-                          className="input"
-                          aria-label={`修改任务「${task.title}」状态`}
-                          style={{ padding: "5px 8px", fontSize: 12.5 }}
-                          value={task.status}
-                          disabled={isMoving}
-                          onChange={(e) => {
-                            const nextStatus = e.target.value as BoardStatus;
-                            void handleMoveTask(task, nextStatus);
-                          }}
-                        >
-                          {BOARD_STATUSES.map((st) => (
-                            <option key={st.value} value={st.value}>
-                              {st.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    );
-                  })
-                )}
+      <div className="tb-track">
+        {BOARD_STATUSES.map((column) => {
+          const tasks = board.tasks_by_status[column.value];
+          return (
+            <section key={column.value} aria-label={column.label}
+              className={`tb-column ${hover === column.value ? "tb-over" : ""}`}
+              {...dropTarget(column.value, (task) => move(task, board, column.value))}>
+              <div className="tb-row tb-column-head">
+                <h2>{column.label}<small>{tasks.length}</small></h2>
+                <button type="button" className="btn btn-sm btn-ghost" aria-label={`在${column.label}中新建任务`}
+                  disabled={busy} onClick={() => startTask(column.value)}>
+                  <Plus size={16} />
+                </button>
               </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 新建 / 编辑任务弹窗 */}
-      <Modal
-        open={modalOpen}
-        title={editingTask ? "编辑任务" : "新建任务"}
-        onClose={() => !submitting && !deleting && setModalOpen(false)}
-      >
-        {modalErr && <AlertBanner kind="error" message={modalErr} />}
-        <form onSubmit={handleSaveTask}>
-          <div className="form-group">
-            <label className="form-label" htmlFor="task-title">
-              任务标题 *
-            </label>
-            <input
-              id="task-title"
-              className="input"
-              maxLength={200}
-              required
-              autoFocus
-              value={taskForm.title}
-              onChange={(e) => setTaskForm((p) => ({ ...p, title: e.target.value }))}
-              disabled={submitting}
-              placeholder="简明描述任务目标"
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="task-body">
-              任务说明（可选，支持 Markdown）
-            </label>
-            <textarea
-              id="task-body"
-              className="input"
-              rows={4}
-              value={taskForm.body_md}
-              onChange={(e) => setTaskForm((p) => ({ ...p, body_md: e.target.value }))}
-              disabled={submitting}
-              placeholder="补充任务细节、验收点或相关链接..."
-            />
-          </div>
-
-          <div className="form-row">
-            <div className="form-group">
-              <label className="form-label" htmlFor="task-assignee">
-                负责人（可选）
-              </label>
-              {users.length > 0 ? (
-                <select
-                  id="task-assignee"
-                  className="input"
-                  value={taskForm.assignee_id}
-                  onChange={(e) => setTaskForm((p) => ({ ...p, assignee_id: e.target.value }))}
-                  disabled={submitting}
-                >
-                  <option value="">未指派</option>
-                  {users.map((u: any) => (
-                    <option key={u.id} value={u.id}>
-                      {u.username || u.name || u.id}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  id="task-assignee"
-                  className="input"
-                  value={taskForm.assignee_id}
-                  onChange={(e) => setTaskForm((p) => ({ ...p, assignee_id: e.target.value }))}
-                  disabled={submitting}
-                  placeholder="留空或填写负责人 ID"
-                />
-              )}
-            </div>
-
-            {!editingTask && (
-              <div className="form-group">
-                <label className="form-label" htmlFor="task-status">
-                  初始状态
-                </label>
-                <select
-                  id="task-status"
-                  className="input"
-                  value={taskForm.status}
-                  onChange={(e) =>
-                    setTaskForm((p) => ({ ...p, status: e.target.value as BoardStatus }))
-                  }
-                  disabled={submitting}
-                >
-                  {BOARD_STATUSES.map((st) => (
-                    <option key={st.value} value={st.value}>
-                      {st.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-
-          <div className="form-row">
-            <div className="form-group">
-              <label className="form-label" htmlFor="task-start">
-                开始日期（可选）
-              </label>
-              <input
-                id="task-start"
-                className="input"
-                type="date"
-                value={taskForm.start_date}
-                onChange={(e) => setTaskForm((p) => ({ ...p, start_date: e.target.value }))}
-                disabled={submitting}
-              />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label" htmlFor="task-due">
-                截止日期（可选，Asia/Shanghai 自然日）
-              </label>
-              <input
-                id="task-due"
-                className="input"
-                type="date"
-                value={taskForm.due_date}
-                onChange={(e) => setTaskForm((p) => ({ ...p, due_date: e.target.value }))}
-                disabled={submitting}
-              />
-            </div>
-          </div>
-
-          <div className="modal-footer" style={{ justifyContent: "space-between" }}>
-            <div>
-              {editingTask && (
-                <button
-                  type="button"
-                  className="btn btn-danger btn-sm"
-                  disabled={deleting || submitting}
-                  onClick={() => handleDeleteTask()}
-                >
-                  <Trash2 size={14} />
-                  {deleting ? "删除中..." : "删除任务"}
+              {tasks.map((task) => {
+                const owner = userName(task.assignee_id);
+                const acknowledged = members.filter((m) => task.acknowledged_by.includes(m.id)).length;
+                const waiting = task.require_ack && inbox.data?.member_id && !task.acknowledged_by.includes(inbox.data.member_id);
+                return (
+                  <article key={task.id}
+                    className={`tb-card ${hover === task.id ? "tb-over" : ""} ${dragging?.id === task.id ? "tb-dragging" : ""}`}
+                    draggable={!busy}
+                    onDragStart={(event) => {
+                      event.dataTransfer.setData("text/plain", task.id);
+                      event.dataTransfer.effectAllowed = "move";
+                      setDragging(task);
+                    }}
+                    onDragEnd={dragEnd}
+                    {...dropTarget(task.id, (moving, event) => {
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      const before = event.clientY < rect.top + rect.height / 2;
+                      move(moving, board, column.value, before ? task.id : undefined, before ? undefined : task.id);
+                    })}>
+                    <button type="button" className="tb-open" disabled={busy} aria-label={`查看任务 ${task.title}`}
+                      onClick={() => {
+                        setFeedback(null);
+                        setSearch({ task: task.id }, { replace: true });
+                      }}>
+                      <span className="tb-row">
+                        <PriorityBadge task={task} colors={board.priority_colors} />
+                        <GripVertical size={16} className="muted" />
+                      </span>
+                      <strong>{task.title}</strong>
+                      {owner && <span><UserRound size={13} /> {owner}</span>}
+                      <TaskDates task={task} />
+                      {task.require_ack && (
+                        <span className={waiting ? "tb-pending" : ""}><BellRing size={13} />
+                          {waiting ? "待我确认" : "已知情"} · {members.length ? `${acknowledged}/${members.length}` : "待登记成员"}
+                        </span>
+                      )}
+                    </button>
+                    <select className="tb-status" aria-label={`修改任务「${task.title}」状态`} value={task.status}
+                      disabled={busy} onChange={(e) => move(task, board, e.target.value as BoardStatus)}>
+                      {BOARD_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                    </select>
+                  </article>
+                );
+              })}
+              {!tasks.length && (
+                <button type="button" className="tb-blank" disabled={busy} onClick={() => startTask(column.value)}>
+                  <Plus size={14} /> 添加任务
                 </button>
               )}
+            </section>
+          );
+        })}
+      </div>
+      <Modal title={modalTitle} open={modalOpen} onClose={() => {
+        if (!busy) {
+          closeModal();
+          setFeedback(null);
+        }
+      }}>
+        {banner}
+        {paletteBoard ? (
+          <PaletteEditor board={paletteBoard} busy={busy} run={run} />
+        ) : editor ? (
+          <TaskEditor {...editor} members={members} submit={submit} busy={busy} />
+        ) : current ? (
+          <div className="tb-detail">
+            <div className="tb-row">
+              <PriorityBadge task={current} colors={board.priority_colors} />
+              <span className="muted small">{boardStatusLabel(current.status)} · {formatDateTime(current.updated_at)} 更新</span>
             </div>
-            <div style={{ display: "flex", gap: 8 }}>
-              <button
-                type="button"
-                className="btn"
-                disabled={submitting || deleting}
-                onClick={() => setModalOpen(false)}
-              >
-                取消
+            <h2>{current.title}</h2>
+            <div className="tb-detail-meta">
+              <span><UserRound size={14} /> {userName(current.assignee_id) ?? "未指派"}</span>
+              <TaskDates task={current} />
+            </div>
+            {current.body_md && <div className="prose tb-body" dangerouslySetInnerHTML={{
+              __html: renderMarkdown(current.body_md, "/api/v1/admin/assets"),
+            }} />}
+            <ReadReceipts task={current} busy={busy} run={run} />
+            <form className="tb-move" key={current.version} onSubmit={(event) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              const destination = boards.find((b) => b.id === form.get("board"));
+              if (destination) move(current, destination, form.get("status") as BoardStatus);
+            }}>
+              <select className="input" name="board" aria-label="目标看板" defaultValue={board.id} disabled={busy}>
+                {boards.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+              <select className="input" name="status" aria-label="目标状态" defaultValue={current.status} disabled={busy}>
+                {BOARD_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+              </select>
+              <button type="submit" className="btn btn-sm" disabled={busy}>移动 <ArrowRight size={14} /></button>
+            </form>
+            <div className="tb-row">
+              <button className="btn btn-sm tb-remove" disabled={busy} onClick={() => remove(current)}>
+                <Trash2 size={14} /> 删除任务
               </button>
-              <button type="submit" className="btn btn-primary" disabled={submitting || deleting}>
-                {submitting ? "保存中..." : editingTask ? "保存修改" : "创建任务"}
-              </button>
+              <button className="btn btn-primary" disabled={busy} onClick={() => {
+                setEditor({ initial: current, status: current.status });
+                setFeedback(null);
+              }}><Pencil size={14} /> 编辑任务</button>
             </div>
           </div>
-        </form>
+        ) : <p className="muted">此任务已移动或删除。请从任务知情通知中查看最新位置。</p>}
       </Modal>
     </div>
   );

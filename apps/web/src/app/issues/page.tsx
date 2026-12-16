@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CircleCheck, CircleDot, CircleDashed } from "lucide-react";
 import {
   docHref,
   formatDate,
@@ -32,6 +33,7 @@ export default async function IssuesPage({
   searchParams: Promise<SearchParamsRecord>;
 }) {
   const sp = await searchParams;
+  const chapter = firstParam(sp.chapter).trim();
   const q = firstParam(sp.q).trim();
   const rawStatus = firstParam(sp.status).trim();
   const status = ["open", "investigating", "resolved"].includes(rawStatus) ? rawStatus : "";
@@ -41,6 +43,7 @@ export default async function IssuesPage({
 
   const data = await getDocuments({
     type: "issue",
+    chapter_id: chapter || undefined,
     q: q || undefined,
     status: status || undefined,
     issue_status: status || undefined,
@@ -60,6 +63,7 @@ export default async function IssuesPage({
     const nextStatus = overrides.status !== undefined ? overrides.status : status;
     const nextPage = overrides.page !== undefined ? overrides.page : 1;
     const qs = new URLSearchParams();
+    if (chapter) qs.set("chapter", chapter);
     if (nextQ) qs.set("q", nextQ);
     if (nextStatus) qs.set("status", nextStatus);
     if (nextPage > 1) qs.set("page", String(nextPage));
@@ -94,6 +98,7 @@ export default async function IssuesPage({
         </nav>
 
         <form action="/issues" method="get" className="filter-form">
+          {chapter && <input type="hidden" name="chapter" value={chapter} />}
           {status ? <input type="hidden" name="status" value={status} /> : null}
           <input
             type="search"
@@ -106,7 +111,7 @@ export default async function IssuesPage({
           <button type="submit" className="btn">
             筛选
           </button>
-          {q || status ? (
+          {q || status || chapter ? (
             <Link href="/issues" className="filter-reset">
               重置
             </Link>
@@ -127,14 +132,16 @@ export default async function IssuesPage({
       ) : (
         <>
           <p className="result-count">共 {total} 条记录</p>
-          <ul className="row-list">
+          <ul className="row-list issue-board">
             {items.map((doc) => {
               const st = issueStatusMeta(doc.issue_status);
+              const Icon = st.tone === "resolved" ? CircleCheck : st.tone === "investigating" ? CircleDashed : CircleDot;
               const dateStr = formatDate(doc.updated_at || doc.published_at);
               const tags = Array.isArray(doc.tags) ? doc.tags : [];
 
               return (
                 <li key={doc.slug} className="row-item">
+                  <Icon size={19} className={"ticket-symbol tone-" + st.tone} />
                   <div className="row-title-wrap">
                     <span className={`badge badge-${st.tone}`}>{st.label}</span>
                     <Link
@@ -145,7 +152,7 @@ export default async function IssuesPage({
                     </Link>
                   </div>
 
-                  {doc.summary ? <p className="row-summary">{doc.summary}</p> : null}
+                  {doc.environment && <p className="row-summary">{doc.environment}</p>}
 
                   <div className="row-meta">
                     {dateStr ? <span>{dateStr}</span> : null}

@@ -1,16 +1,8 @@
 import React, { useState } from "react";
-import { NavLink, Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
+import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import {
-  LayoutDashboard,
-  FileText,
-  FolderTree,
-  Image,
-  Kanban,
-  Globe,
-  Radar,
-  Settings,
-  LogOut,
-  User as UserIcon,
+  ArrowUpRight, Bot, ChevronRight, Drone, FileText, FolderTree, Globe, Image,
+  Kanban, LayoutDashboard, LogOut, Menu, PanelLeft, Radar, Search, Settings,
 } from "lucide-react";
 import { RequireAuth, useAuth } from "./auth";
 import { LoginPage } from "./pages/LoginPage";
@@ -24,84 +16,89 @@ import { BoardDetailPage } from "./pages/BoardDetailPage";
 import { ResourcesPage } from "./pages/ResourcesPage";
 import { CollectorsPage } from "./pages/CollectorsPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { BoardInbox } from "./pages/BoardInbox";
 
-const NAV_ITEMS = [
-  { to: "/", label: "概览", icon: LayoutDashboard, end: true },
-  { to: "/content", label: "内容", icon: FileText, end: false },
-  { to: "/chapters", label: "章节", icon: FolderTree, end: false },
-  { to: "/media", label: "媒体", icon: Image, end: false },
-  { to: "/boards", label: "看板", icon: Kanban, end: false },
-  { to: "/resources", label: "资源", icon: Globe, end: false },
-  { to: "/collectors", label: "采集", icon: Radar, end: false },
-  { to: "/settings", label: "设置", icon: Settings, end: false },
+const AssistantPage = React.lazy(() => import("./pages/AssistantPage").then(m => ({ default: m.AssistantPage })));
+
+const sections = [
+  { to: "/", label: "概览", icon: LayoutDashboard, page: OverviewPage },
+  { to: "/content", label: "内容", icon: FileText, page: ContentListPage },
+  { to: "/chapters", label: "章节", icon: FolderTree, page: ChaptersPage },
+  { to: "/media", label: "媒体", icon: Image, page: MediaPage },
+  { to: "/boards", label: "TB 看板", icon: Kanban, page: BoardsPage },
+  { to: "/assistant", label: "SAG2 助手", icon: Bot, page: AssistantPage },
+  { to: "/resources", label: "资源", icon: Globe, page: ResourcesPage },
+  { to: "/collectors", label: "采集", icon: Radar, page: CollectorsPage },
+  { to: "/settings", label: "设置", icon: Settings, page: SettingsPage },
 ];
 
 function AdminLayout() {
   const { mode, user, logout } = useAuth();
   const navigate = useNavigate();
-  const [loggingOut, setLoggingOut] = useState(false);
-
-  async function handleLogout() {
-    if (loggingOut) return;
-    setLoggingOut(true);
-    try {
-      await logout();
-      navigate("/login", { replace: true });
-    } finally {
-      setLoggingOut(false);
-    }
-  }
-
+  const { pathname } = useLocation();
+  const [compact, setCompact] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const current = sections.find(s => pathname === s.to || pathname.startsWith(s.to + "/"));
+  const toggle = () => setCompact(prev => !prev);
+  const publicUrl = import.meta.env.DEV ? "http://" + location.hostname + ":3000/" : "/";
   return (
-    <div className="admin-shell">
-      <header className="glass admin-topbar">
-        <div className="admin-topbar-inner">
-          <NavLink to="/" className="admin-brand" end>
-            无人机教程管理端
-          </NavLink>
-
-          <nav className="admin-nav" aria-label="主导航">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  className={({ isActive }) => `admin-nav-link ${isActive ? "active" : ""}`}
-                >
-                  <Icon size={15} />
-                  <span>{item.label}</span>
-                </NavLink>
-              );
-            })}
-          </nav>
-
-          {mode === "password" && (
-            <div className="admin-user-bar">
-              {user && (
-                <span className="admin-username" title="当前登录管理员">
-                  <UserIcon size={13} />
-                  {user.username}
-                </span>
-              )}
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={loggingOut}
-                onClick={() => handleLogout()}
-              >
-                <LogOut size={14} />
-                {loggingOut ? "退出中..." : "退出"}
-              </button>
-            </div>
-          )}
+    <div className={["deck", "workbench", compact && "compact", drawer && "drawer-open"].filter(Boolean).join(" ")}
+      onKeyDown={e => { if (e.key === "Escape") setDrawer(false); }}>
+      <aside className="rail" aria-label="快捷导航">
+        <div className="rail-dark">
+          <Link className="rail-action rail-brand" aria-label="管理首页" to="/"><Drone size={26} /></Link>
+          {sections.slice(0, 6).map(({ to, label, icon: Icon }) =>
+            <NavLink key={to} to={to} end={to === "/"} className="rail-action" aria-label={"打开" + label}>
+              <Icon size={18} strokeWidth={1.6} />
+            </NavLink>)}
         </div>
-      </header>
-
-      <main className="admin-main">
-        <Outlet />
-      </main>
+        <div className="rail-spine" aria-hidden="true">DRONE LAB</div>
+        <button className="rail-action rail-foot" onClick={toggle} aria-label="切换侧栏"><PanelLeft size={18} /></button>
+      </aside>
+      {drawer && <button className="drawer-shade" aria-label="关闭导航" onClick={() => setDrawer(false)} />}
+      <aside className="atlas">
+        <Link className="atlas-brand" to="/" onClick={() => setDrawer(false)}>
+          <span className="icon-tile"><Drone size={23} /></span><span>无人机教程<small>管理工作台</small></span>
+        </Link>
+        <form className="atlas-search" onSubmit={e => {
+          e.preventDefault();
+          const query = new FormData(e.currentTarget).get("q");
+          navigate("/content?q=" + encodeURIComponent(String(query || "")));
+          setDrawer(false);
+        }}>
+          <Search size={15} /><input name="q" type="search" placeholder="搜索内容" aria-label="搜索内容" />
+        </form>
+        <nav aria-label="主导航" onClick={() => setDrawer(false)}>
+          {sections.map(({ to, label, icon: Icon }, i) => (
+            <React.Fragment key={to}>
+              {i === 0 && <p className="atlas-label">工作空间</p>}
+              {i === 6 && <><div className="atlas-rule" /><p className="atlas-label">站点管理</p></>}
+              <NavLink className="atlas-item" to={to} end={to === "/"}>
+                <Icon size={16} strokeWidth={1.7} />{label}
+              </NavLink>
+            </React.Fragment>
+          ))}
+        </nav>
+        <div className="atlas-bottom">
+          <a className="atlas-item" href={publicUrl}>浏览展示端<small><ArrowUpRight size={16} /></small></a>
+          {mode === "password" && <button className="atlas-item" onClick={async () => {
+            await logout();
+            navigate("/login", { replace: true });
+          }}><LogOut size={15} />退出 {user?.username}</button>}
+        </div>
+      </aside>
+      <div className="desk">
+        <header className="desk-head">
+          <div className="desk-path">
+            <button className="desk-menu" onClick={() => setDrawer(true)} aria-label="打开导航"><Menu size={21} /></button>
+            <button className="desktop-collapse" onClick={toggle} aria-label="折叠导航"><PanelLeft size={16} /></button>
+            <Link className="desk-parent" to="/">管理工作台</Link><ChevronRight className="desk-parent" size={13} />
+            <strong>{current?.label}</strong>
+          </div>
+          <div className="desk-commands"><BoardInbox /></div>
+        </header>
+        <main className="admin-main"><React.Suspense fallback={<p role="status">正在加载…</p>}><Outlet /></React.Suspense></main>
+      </div>
     </div>
   );
 }
@@ -110,23 +107,10 @@ export function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route
-        element={
-          <RequireAuth>
-            <AdminLayout />
-          </RequireAuth>
-        }
-      >
-        <Route path="/" element={<OverviewPage />} />
-        <Route path="/content" element={<ContentListPage />} />
+      <Route element={<RequireAuth><AdminLayout /></RequireAuth>}>
+        {sections.map(({to, page: Page}) => <Route key={to} path={to} element={<Page />} />)}
         <Route path="/content/:id" element={<ContentEditPage />} />
-        <Route path="/chapters" element={<ChaptersPage />} />
-        <Route path="/media" element={<MediaPage />} />
-        <Route path="/boards" element={<BoardsPage />} />
         <Route path="/boards/:id" element={<BoardDetailPage />} />
-        <Route path="/resources" element={<ResourcesPage />} />
-        <Route path="/collectors" element={<CollectorsPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

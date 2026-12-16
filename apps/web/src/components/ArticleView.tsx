@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
@@ -153,6 +153,9 @@ export async function ArticleView({
     notFound();
   }
 
+  const expectedType = sectionHref.includes("type=process") ? "process" : sectionHref === "/issues" ? "issue" : "workflow";
+  if ((doc.type ?? "workflow") !== expectedType) redirect(docHref(doc));
+
   const bodyMd = doc.body_md ?? "";
   const html = renderMarkdown(bodyMd);
   const toc = extractToc(bodyMd);
@@ -170,7 +173,7 @@ export async function ArticleView({
   let nextDoc: AdjacentDocumentItem | null = doc.next?.slug ? doc.next : null;
 
   if (!prevDoc && !nextDoc && chapters.length > 0) {
-    const seq = flattenNavDocs(chapters, docType === "workflow" ? "workflow" : undefined);
+    const seq = flattenNavDocs(chapters, docType);
     const currentIdx = seq.findIndex((item) => item.slug === doc.slug);
     if (currentIdx !== -1) {
       if (currentIdx > 0) prevDoc = seq[currentIdx - 1];

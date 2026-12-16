@@ -44,10 +44,18 @@ export function ContentListPage() {
   const page = Math.max(1, Number(searchParams.get("page") || "1") || 1);
 
   const [searchInput, setSearchInput] = useState(qFilter);
+  React.useEffect(() => setSearchInput(qFilter), [qFilter]);
   const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
   // 新建文档弹窗
   const [createOpen, setCreateOpen] = useState(false);
+  React.useEffect(() => {
+    if (searchParams.get("new") !== "1") return;
+    setCreateOpen(true);
+    const params = new URLSearchParams(searchParams);
+    params.delete("new");
+    setSearchParams(params, { replace: true });
+  }, [searchParams, setSearchParams]);
   const [newType, setNewType] = useState<string>("workflow");
   const [newTitle, setNewTitle] = useState("");
   const [newChapterId, setNewChapterId] = useState("");

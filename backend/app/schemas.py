@@ -110,6 +110,10 @@ class PublicNavDocument(BaseModel):
     slug: str
     title: str
     type: DocumentType
+    summary: str = ""
+    reading_minutes: int = 1
+    tags: list[str] = Field(default_factory=list)
+    cover_asset_id: str | None = None
 
 
 class PublicNavChapter(BaseModel):
@@ -513,6 +517,63 @@ class BoardUpdateRequest(BaseModel):
         return _validate_title(v)
 
 
+TaskPriority = Literal["urgent", "high", "normal", "low"]
+
+
+class PriorityColors(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    urgent: str = "#e5484d"
+    high: str = "#e58b22"
+    normal: str = "#3976d4"
+    low: str = "#679473"
+
+    @field_validator("*")
+    @classmethod
+    def hex_color(cls, value: str) -> str:
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+            raise ValueError("Color must be #rrggbb")
+        return value.lower()
+
+    @model_validator(mode="after")
+    def distinct_colors(self) -> "PriorityColors":
+        if len(set(self.model_dump().values())) != 4:
+            raise ValueError("Each priority must have its own color")
+        return self
+
+
+class PriorityColorsRequest(BaseModel):
+    expected_board_version: int = Field(ge=1)
+    colors: PriorityColors
+
+
+class BoardMemberRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+
+    @field_validator("username")
+    @classmethod
+    def member_name(cls, name: str) -> str:
+        return _validate_title(name)
+
+
+class TaskNotice(BaseModel):
+    board_id: str
+    board_name: str
+    task_id: str
+    title: str
+
+
+class BoardInboxResponse(BaseModel):
+    members: list[UserOut]
+    member_id: str | None
+    pending: list[TaskNotice]
+
+
+class AcknowledgeRequest(BaseModel):
+    expected_version: int = Field(ge=1)
+    member_id: str
+
+
 class BoardSummary(BaseModel):
     id: str
     name: str
@@ -520,6 +581,7 @@ class BoardSummary(BaseModel):
     created_by: str | None
     created_at: datetime
     updated_at: datetime
+    priority_colors: PriorityColors
 
 
 class BoardListResponse(BaseModel):
@@ -528,6 +590,8 @@ class BoardListResponse(BaseModel):
 
 class TaskCreateRequest(BaseModel):
     title: str
+    priority: TaskPriority = "normal"
+    require_ack: bool = True
     body_md: str = ""
     assignee_id: str | None = None
     start_date: date | None = None
@@ -554,6 +618,8 @@ class TaskUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     expected_version: int = Field(ge=1)
+    priority: TaskPriority | None = None
+    require_ack: bool | None = None
     title: str | None = None
     body_md: str | None = None
     assignee_id: str | None = None
@@ -575,6 +641,8 @@ class TaskMoveRequest(BaseModel):
     expected_version: int = Field(ge=1)
     expected_board_version: int = Field(ge=1)
     target_status: TaskStatus
+    target_board_id: str | None = Field(default=None, min_length=1)
+    expected_target_board_version: int | None = Field(default=None, ge=1)
     before_task_id: str | None = None
     after_task_id: str | None = None
 
@@ -591,6 +659,9 @@ class TaskOut(BaseModel):
     title: str
     body_md: str
     assignee_id: str | None
+    priority: TaskPriority
+    require_ack: bool
+    acknowledged_by: list[str]
     start_date: date | None
     due_date: date | None
     status: TaskStatus
@@ -611,6 +682,7 @@ class TaskCreateResponse(TaskOut):
 class TaskMoveResponse(BaseModel):
     task: TaskOut
     board_version: int
+    target_board_version: int
 
 
 class TaskDeleteResponse(BaseModel):
@@ -625,13 +697,7 @@ class BoardColumnOut(BaseModel):
     tasks: list[TaskOut] = Field(default_factory=list)
 
 
-class BoardDetailResponse(BaseModel):
-    id: str
-    name: str
-    version: int
-    created_by: str | None
-    created_at: datetime
-    updated_at: datetime
+class BoardDetailResponse(BoardSummary):
     columns: list[BoardColumnOut]
     tasks_by_status: dict[str, list[TaskOut]]
 
@@ -679,6 +745,9 @@ class OverviewTaskCounts(BaseModel):
 
 
 class OverviewResponse(BaseModel):
+    activity_start: date
+    daily_revisions: list[int]
+    document_totals: dict[str, int]
     task_counts: OverviewTaskCounts
     recent_documents: list[AdminDocumentListItem]
     collectors: list[CollectorHealthSummary]

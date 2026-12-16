@@ -48,6 +48,7 @@ from app.schemas import (
     DocumentUnpublishRequest,
 )
 from app.services.audit import record_audit
+from app.services.sag2 import sync_published_source
 from app.services.content import (
     chapter_depth,
     chapter_subtree_height,
@@ -503,6 +504,7 @@ def publish_document(
     doc.updated_by = auth.user.id
     doc.updated_at = now
 
+    sync_published_source(db, doc, rev)
     record_audit(
         db,
         actor_id=auth.user.id,

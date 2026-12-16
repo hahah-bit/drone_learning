@@ -36,8 +36,11 @@ export interface ResourceItem {
   matched_terms?: string[]; first_seen_at?: string;
 }
 export interface TaskItem {
-  id: string; board_id: string; title: string; body_md?: string; assignee_id?: string;
-  assignee_name?: string; start_date?: string; due_date?: string; status: string;
-  sort_order: number; version: number; overdue: boolean; completed_at?: string;
+  id: string; board_id: string; title: string; body_md: string; assignee_id: string | null;
+  assignee_name?: string; start_date: string | null; due_date: string | null; status: string;
+  priority: "urgent" | "high" | "normal" | "low";
+  require_ack: boolean;
+  acknowledged_by: string[];
+  sort_order: number; version: number; overdue: boolean; completed_at?: string | null;
   created_at?: string; updated_at?: string;
 }

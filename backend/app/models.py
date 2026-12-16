@@ -222,11 +222,30 @@ class Board(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
+    priority_colors: Mapped[dict[str, str]] = mapped_column(JSON, default=dict, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     created_by: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class BoardMember(Base):
+    """Self-declared member in gateway mode, separate from password accounts."""
+
+    __tablename__ = "board_members"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    username: Mapped[str] = mapped_column(String(64), unique=True)
+
+
+class TaskAcknowledgement(Base):
+    __tablename__ = "task_acknowledgements"
+
+    task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id"), primary_key=True)
+    # Members can be active administrator accounts or gateway board members.
+    member_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    acknowledged_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class Task(Base):
@@ -243,6 +262,10 @@ class Task(Base):
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     body_md: Mapped[str] = mapped_column(Text, default="", nullable=False)
     assignee_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"), nullable=True, index=True)
+    board_member_id: Mapped[str | None] = mapped_column(String(36))
+    priority: Mapped[str] = mapped_column(String(12), default="normal")
+    require_ack: Mapped[bool] = mapped_column(Boolean, default=True)
+    acknowledgements: Mapped[list[TaskAcknowledgement]] = relationship(cascade="all, delete-orphan")
     start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="todo", nullable=False, index=True)

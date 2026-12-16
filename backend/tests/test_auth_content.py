@@ -245,6 +245,17 @@ def test_draft_publish_snapshot_isolation_unpublish_and_idempotency(
     assert pub_list.status_code == 200
     assert pub_list.json()["total"] == 1
     assert pub_list.json()["items"][0]["title"] == "PX4 飞控配置指南"
+    nav = client.get("/api/v1/public/navigation").json()
+    card = nav["courses"][0]["chapters"][0]["documents"][0]
+    assert card["reading_minutes"] == 1
+    assert card["summary"] == "从零配置 PX4 固件" and card["tags"] == ["PX4", "飞控"]
+    assert "body_md" not in card
+    selections = {"featured_tutorial": doc["slug"], "featured_issue": doc["slug"], "show_updates": False}
+    saved = admin.patch("/api/v1/admin/settings", json={"display_settings": selections}, headers=_csrf_headers(csrf))
+    assert saved.status_code == 200
+    homepage = client.get("/api/v1/public/settings").json()
+    assert homepage["featured_tutorial"] == doc["slug"] and homepage["featured_issue"] is None
+    assert not homepage["show_updates"] and homepage["show_issues"]
 
     search_resp = client.get("/api/v1/public/search?q=PX4")
     assert search_resp.status_code == 200
@@ -291,6 +302,7 @@ def test_draft_publish_snapshot_isolation_unpublish_and_idempotency(
     assert unpub.status_code == 200
     assert unpub.json()["status"] == "offline"
     assert unpub.json()["version"] == 4
+    assert client.get("/api/v1/public/settings").json()["featured_tutorial"] is None
 
     assert client.get("/api/v1/public/documents/px4-setup-guide").status_code == 404
     assert client.get("/api/v1/public/documents").json()["total"] == 0
@@ -627,6 +639,8 @@ def test_settings_and_overview(admin1_client: tuple[TestClient, str]) -> None:
     ov = admin.get("/api/v1/admin/overview")
     assert ov.status_code == 200
     ov_data = ov.json()
+    assert ov_data["daily_revisions"] == [0] * 28
+    assert ov_data["document_totals"] == {}
     assert len(ov_data["collectors"]) == 4
     assert {c["adapter"] for c in ov_data["collectors"]} == {"hackertube", "github", "pmlr", "openreview"}
 

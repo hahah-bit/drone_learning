@@ -3,6 +3,10 @@ import type { PublicDocument, ResourceItem } from "@drone/api-client";
 const API_BASE = (process.env.INTERNAL_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 
 export interface NavDocumentItem {
+  summary?: string;
+  reading_minutes?: number;
+  tags?: string[];
+  cover_asset_id?: string | null;
   slug: string;
   title: string;
   type?: string;
@@ -81,6 +85,10 @@ export interface SearchResponse {
 }
 
 export interface PublicSettings {
+  featured_tutorial?: string;
+  featured_issue?: string;
+  show_updates?: boolean;
+  show_issues?: boolean;
   site_name?: string;
   site_description?: string;
   display_settings?: Record<string, unknown>;
@@ -421,6 +429,11 @@ export function resourceActionLabel(type?: string | null): string {
     default:
       return "前往查看";
   }
+}
+
+export function chapterDocs(chapter: NavChapter, type?: string): NavDocumentItem[] {
+  const docs = (chapter.documents ?? []).filter(item => !type || (item.type ?? "workflow") === type);
+  return docs.concat((chapter.children ?? []).flatMap(child => chapterDocs(child, type)));
 }
 
 export function countChapterDocs(chapter: NavChapter, onlyType?: string): number {

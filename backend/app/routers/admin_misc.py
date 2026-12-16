@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+from datetime import datetime, time, timedelta
+
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.db import utcnow
 from app.deps import AuthContext, get_current_user, get_db, require_csrf
-from app.models import Board, CollectorConfig, Document, SiteSetting, Task, User
-from app.routers.admin_boards import is_task_overdue, shanghai_today
+from app.models import Board, CollectorConfig, Document, DocumentRevision, SiteSetting, Task, User
+from app.routers.admin_boards import SHANGHAI_TZ, is_task_overdue, shanghai_today
 from app.routers.admin_content import _build_admin_doc_list_item
 from app.schemas import (
     CollectorHealthSummary,
@@ -135,7 +137,29 @@ def get_admin_overview(
         select(CollectorConfig).order_by(CollectorConfig.adapter.asc())
     ).scalars().all()
 
+    # One bucket per calendar day in the same time zone as board deadlines.
+    first_day = today - timedelta(days=27)
+    start = datetime.combine(first_day, time.min, tzinfo=SHANGHAI_TZ)
+    activity = [0] * 28
+    revisions = db.scalars(
+        select(DocumentRevision.created_at)
+        .join(Document, Document.id == DocumentRevision.document_id)
+        .where(Document.deleted_at.is_(None), DocumentRevision.created_at >= start)
+    )
+    for timestamp in revisions:
+        day = timestamp.astimezone(SHANGHAI_TZ).date()
+        if day <= today:
+            activity[(day - first_day).days] += 1
+    totals = db.execute(
+        select(Document.status, func.count(Document.id))
+        .where(Document.deleted_at.is_(None))
+        .group_by(Document.status)
+    ).all()
+
     return OverviewResponse(
+        activity_start=first_day,
+        daily_revisions=activity,
+        document_totals=dict(totals),
         task_counts=OverviewTaskCounts(**counts),
         recent_documents=[_build_admin_doc_list_item(d) for d in recent_docs],
         collectors=[

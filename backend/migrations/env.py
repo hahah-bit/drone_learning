@@ -6,6 +6,7 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 import app.models  # noqa: F401 - ensure all models register on Base.metadata
+import app.sag_models  # noqa: F401
 from app.core.config import get_settings
 from app.core.db import Base
 

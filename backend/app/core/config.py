@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, cast
 
@@ -79,6 +79,10 @@ class Settings:
     github_token: str
     log_level: str
     admin_auth_mode: AdminAuthMode = "gateway"
+    deepseek_api_key: str = field(default="", repr=False)
+    deepseek_model: str = "deepseek-flash"
+    openai_api_key: str = field(default="", repr=False)
+    openai_model: str = "gpt-5-mini"
 
     @property
     def is_production(self) -> bool:
@@ -133,6 +137,10 @@ class Settings:
             github_token=_env_get("GITHUB_TOKEN", "", dotenv_values),
             log_level=_env_get("LOG_LEVEL", "INFO", dotenv_values),
             admin_auth_mode=cast(AdminAuthMode, admin_auth_mode),
+            deepseek_api_key=_env_get("DEEPSEEK_API_KEY", "", dotenv_values).strip(),
+            deepseek_model=_env_get("DEEPSEEK_MODEL", "", dotenv_values).strip() or "deepseek-flash",
+            openai_api_key=_env_get("OPENAI_API_KEY", "", dotenv_values).strip(),
+            openai_model=_env_get("OPENAI_MODEL", "", dotenv_values).strip() or "gpt-5-mini",
         )
 
 

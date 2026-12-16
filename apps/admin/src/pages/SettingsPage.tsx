@@ -13,6 +13,10 @@ export function SettingsPage() {
 
   const [siteName, setSiteName] = useState("");
   const [siteDescription, setSiteDescription] = useState("");
+  const [featuredTutorial, setTutorial] = useState("");
+  const [featuredIssue, setIssue] = useState("");
+  const [showUpdates, setShowUpdates] = useState(true);
+  const [showIssues, setShowIssues] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsMsg, setSettingsMsg] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
@@ -27,8 +31,25 @@ export function SettingsPage() {
     queryFn: () => api("/api/v1/admin/settings"),
   });
 
+  const selectable = useQuery({
+    queryKey: ["admin", "homepage-options"],
+    queryFn: async () => {
+      type Chapter = { documents: {title: string; slug: string; type: string}[]; children: Chapter[] };
+      const response = await api<{courses: {chapters: Chapter[]}[]}>("/api/v1/public/navigation");
+      function collect(chapter: Chapter): Chapter["documents"] {
+        return chapter.documents.concat(chapter.children.flatMap(collect));
+      }
+      return response.courses.flatMap(course => course.chapters.flatMap(collect));
+    },
+  });
+
   useEffect(() => {
     if (!settingsQuery.data) return;
+    const display = settingsQuery.data.display_settings ?? {};
+    setTutorial(display.featured_tutorial ?? "");
+    setIssue(display.featured_issue ?? "");
+    setShowIssues(display.show_issues !== false);
+    setShowUpdates(display.show_updates !== false);
     setSiteName(settingsQuery.data.site_name ?? "");
     setSiteDescription(settingsQuery.data.site_description ?? "");
   }, [settingsQuery.data]);
@@ -45,6 +66,13 @@ export function SettingsPage() {
       await apiJson("/api/v1/admin/settings", "PATCH", {
         site_name: siteName.trim(),
         site_description: siteDescription,
+        display_settings: {
+          ...settingsQuery.data?.display_settings,
+          featured_tutorial: featuredTutorial,
+          featured_issue: featuredIssue,
+          show_issues: showIssues,
+          show_updates: showUpdates,
+        },
       });
       await queryClient.invalidateQueries({ queryKey: ["admin", "settings"] });
       setSettingsMsg({ kind: "success", text: "站点设置已保存" });
@@ -149,6 +177,28 @@ export function SettingsPage() {
                 />
               </div>
 
+              <h3>首页展示</h3>
+              {selectable.error && <ErrorState message="读取公开内容失败" onRetry={() => selectable.refetch()} />}
+              <div className="form-group">
+                <label className="form-label" htmlFor="featured-tutorial">开始阅读时打开</label>
+                <select className="input" id="featured-tutorial" value={featuredTutorial} onChange={e => setTutorial(e.target.value)}>
+                  <option value="">按章节顺序打开第一篇教程</option>
+                  {selectable.data?.filter(doc => doc.type === "workflow").map(doc =>
+                    <option key={doc.slug} value={doc.slug}>{doc.title}</option>)}
+                </select>
+              </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="featured-issue">置顶问题</label>
+                <select className="input" id="featured-issue" value={featuredIssue} onChange={e => setIssue(e.target.value)}>
+                  <option value="">按发布时间排序</option>
+                  {selectable.data?.filter(doc => doc.type === "issue").map(doc =>
+                    <option key={doc.slug} value={doc.slug}>{doc.title}</option>)}
+                </select>
+              </div>
+              <div className="form-group">
+                <label><input type="checkbox" checked={showUpdates} onChange={e => setShowUpdates(e.target.checked)} /> 显示最近更新</label>
+                <label><input type="checkbox" checked={showIssues} onChange={e => setShowIssues(e.target.checked)} /> 显示近期问题</label>
+              </div>
               {settingsQuery.data?.updated_at && (
                 <div className="small muted" style={{ marginBottom: 12 }}>
                   上次更新：{formatDateTime(settingsQuery.data.updated_at)}

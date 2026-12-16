@@ -57,7 +57,10 @@ class HardwarePart(HardwareInput):
     detail: str = Field("", max_length=10_000)
     x: float = Field(ge=0, le=100)
     y: float = Field(ge=0, le=100)
-    icon: Literal["usb", "button", "led", "chip", "antenna", "pins", "power", "clock", "sensor", "other"] = "other"
+    icon: Literal[
+        "usb", "button", "led", "chip", "antenna", "pins", "power", "clock", "sensor", "other",
+        "rotor", "motor", "frame", "battery", "shell", "camera",
+    ] = "other"
     links: list[HardwareLink] = Field(default_factory=list, max_length=30)
 
 
@@ -65,7 +68,7 @@ class HardwareData(HardwareInput):
     name: Name
     subtitle: str = Field("", max_length=200)
     description: str = Field("", max_length=20_000)
-    visual: Literal["esp32", "pico", "uno", "image", "glb"]
+    visual: Literal["esp32", "pico", "uno", "quadcopter", "image", "glb"]
     asset_id: str | None = Field(None, pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
     sort_order: int = Field(0, ge=-2_147_483_648, le=2_147_483_647)
     parts: list[HardwarePart] = Field(default_factory=list, max_length=6)

@@ -540,6 +540,6 @@ function uno() {
   ]);
 }
 
-export function createBoard(kind: BoardKind) {
+export function createBoard(kind: Exclude<BoardKind, "quadcopter">) {
   return { esp32, pico, uno }[kind]();
 }

@@ -1,6 +1,7 @@
 import * as T from "three";
 import type { HardwareData } from "./index";
 import { createBoard } from "./hardwareBoards";
+import { createQuadcopter } from "./quadcopter";
 import { disposeTree, loadGlb } from "./modelAssets";
 
 type Pin = { x: number; y: number };
@@ -10,7 +11,8 @@ const clamp = T.MathUtils.clamp;
 
 export async function mountBoard(canvas: HTMLCanvasElement, visual: Exclude<HardwareData["visual"], "image">,
   url: string, signal: AbortSignal, project: (pins: Pin[]) => void) {
-  const assembly = visual === "glb" ? null : createBoard(visual);
+  const quad = visual === "quadcopter" ? createQuadcopter() : null;
+  const assembly = visual === "glb" ? null : visual === "quadcopter" ? quad : createBoard(visual);
   const asset = assembly ? null : await loadGlb(url, signal);
   const root = assembly?.object ?? asset!.root;
   if (asset) root.scale.setScalar(10 / asset.diameter);
@@ -38,7 +40,8 @@ export async function mountBoard(canvas: HTMLCanvasElement, visual: Exclude<Hard
     const heights = [1.5, 1.05, visual === "pico" ? 1.12 : 1.88, 2.2, 1.28, visual === "uno" ? 1.4 : -1.32];
     assembly.parts.forEach((node, index) => {
       anchors.push({ parent: node, point: assembly.anchors[index] });
-      motion.push({ node, start: node.position.clone(), offset: new T.Vector3(0, heights[index], 0) });
+      const offset = quad?.offsets[index] ?? new T.Vector3(0, heights[index], 0);
+      motion.push({ node, start: node.position.clone(), offset });
     });
   } else {
     // Separate independent GLB meshes away from the centre, respecting each parent's transform.
@@ -69,12 +72,14 @@ export async function mountBoard(canvas: HTMLCanvasElement, visual: Exclude<Hard
     wake();
   }
 
-  const home = { turn: assembly ? .54 : 0, pitch: assembly ? .73 : 0, split: 0, zoom: 1 };
+  const home = { turn: quad ? .4 : assembly ? .54 : 0, pitch: quad ? .51 : assembly ? .73 : 0, split: 0, zoom: 1 };
   const target = { ...home };
   const pose = { ...home, turn: home.turn - (assembly ? .17 : 0) };
   const keys = Object.keys(pose) as (keyof typeof pose)[];
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let frame = 0, last = 0;
+  let spinning = false, angle = 0;
+  let stationary = false;
   let selected = -1;
   const lift = motion.map(() => 0);
   let highlight = -1;
@@ -87,7 +92,8 @@ export async function mountBoard(canvas: HTMLCanvasElement, visual: Exclude<Hard
     frame = 0;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h || signal.aborted) return;
-    const blend = reduced.matches ? 1 : 1 - Math.exp(-Math.min(40, now - last) / 78);
+    const elapsed = Math.min(40, now - last);
+    const blend = reduced.matches ? 1 : 1 - Math.exp(-elapsed / 78);
     last = now;
     let moving = false;
     for (const k of keys) {
@@ -96,14 +102,21 @@ export async function mountBoard(canvas: HTMLCanvasElement, visual: Exclude<Hard
       else moving = true;
     }
     pivot.rotation.set(pose.pitch, pose.turn, 0);
+    if (spinning && quad) {
+      angle = (angle + elapsed * .0022) % (2 * Math.PI);
+      quad.spin(angle);
+    }
     motion.forEach(({ node, start, offset }, i) => {
-      const to = assembly && selected === i ? .36 : 0;
+      // Keep the propeller above its hub while the selected motor lifts out of the arm.
+      const lifted = selected === i || (quad && i === 0 && selected === 2);
+      const to = assembly && lifted ? (quad ? .19 : .36) : 0;
       lift[i] += (to - lift[i]) * blend;
       if (Math.abs(lift[i] - to) > .001) moving = true;
       else lift[i] = to;
       node.position.copy(start).addScaledVector(offset, pose.split);
       node.position.y += Math.sign(offset.y) * lift[i] * (1 - pose.split);
     });
+    quad?.guides(pose.split);
     // Fit the projected silhouette at any rotation before applying intentional user zoom.
     const wide = visual === "uno";
     const a = Math.abs(Math.sin(pose.turn)), b = Math.abs(Math.cos(pose.turn));
@@ -111,21 +124,25 @@ export async function mountBoard(canvas: HTMLCanvasElement, visual: Exclude<Hard
     const xRange = 10.55 * b + width * a;
     const yRange = (10.55 * a + width * b) * Math.abs(Math.sin(pose.pitch))
       + ((wide ? 3.4 : 2.25) + 3.3 * pose.split) * Math.abs(Math.cos(pose.pitch));
-    const units = assembly ? Math.max((xRange + .62) / w, (yRange + .65) / h)
+    const quadView = quad?.fit(pose.turn, pose.pitch, pose.split);
+    const units = quadView ? Math.max(quadView.width / w, quadView.height / h)
+      : assembly ? Math.max((xRange + .62) / w, (yRange + .65) / h)
       : (11.2 + pose.split * 6) / Math.min(w, h);
     camera.right = units * w / 2 / pose.zoom;
     camera.left = -camera.right;
-    camera.top = units * h / 2 / pose.zoom;
-    camera.bottom = -camera.top;
+    camera.top = (quadView?.center ?? 0) + units * h / 2 / pose.zoom;
+    camera.bottom = (quadView?.center ?? 0) - units * h / 2 / pose.zoom;
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
-    project(anchors.map(({ parent, point }) => {
+    if (!spinning || moving || !stationary) project(anchors.map(({ parent, point }) => {
       vector.copy(point).applyMatrix4(parent.matrixWorld).project(camera);
       return { x: (1 + vector.x) * w / 2, y: (1 - vector.y) * h / 2 };
     }));
-    if (moving) wake();
+    stationary = !moving;
+    if (moving || spinning) wake();
   }
   const resize = new ResizeObserver(() => {
+    stationary = false;
     renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
     wake();
   });
@@ -140,21 +157,31 @@ export async function mountBoard(canvas: HTMLCanvasElement, visual: Exclude<Hard
   return {
     canSplit: !!assembly || motion.length > 1,
     place,
+    spin(on: boolean) {
+      spinning = on && !!quad;
+      wake();
+    },
     rotate(x: number, y: number) {
+      stationary = false;
       target.turn += x;
       target.pitch = clamp(target.pitch + y, -Math.PI, Math.PI);
       wake();
     },
     zoom(by: number) {
+      stationary = false;
       target.zoom = clamp(target.zoom * by, .54, 2.55);
       wake();
     },
     split(open: boolean) {
+      stationary = false;
       target.split = open ? 1 : 0;
       if (!assembly && open) { target.turn = .45; target.pitch = .32; }
       wake();
     },
     reset() {
+      spinning = false;
+      angle = 0;
+      quad?.spin(0);
       Object.assign(target, home);
       pose.turn = home.turn + (pose.turn - home.turn) % (2 * Math.PI);
       if (Math.abs(pose.turn - home.turn) > Math.PI) pose.turn -= Math.sign(pose.turn - home.turn) * Math.PI * 2;
@@ -191,6 +218,7 @@ export async function mountBoard(canvas: HTMLCanvasElement, visual: Exclude<Hard
       return nearest;
     },
     select(index: number) {
+      stationary = false;
       selected = index;
       if (index >= 0) {
         target.zoom = Math.min(1, target.zoom);

@@ -56,7 +56,7 @@ Windows 推荐 WSL2。端口为 web 3000、admin 5173 和 api 8000。管理端�
 
 已有数据库在 `backend` 运行 `alembic upgrade head`，再运行 `python -m app.seed_hardware` 安装示例。完整初始化 `python -m app.seed` 已包含这一步。重复运行不会覆盖或恢复已经修改、下架或删除的示例。
 
-打开 `/tutorials?book=hardware-atlas`，在模型外横向滑动切换硬件。拖动模型旋转，双指缩放，点编号或说明查看部件。全屏时按 Esc 可退出。三款示例模型支持拆开和合拢。自定义 GLB 需要包含多个可独立移动的网格才能拆开。模型使用 WebGL 2，外观与布线仅作教学示意。参数和布局参考 [乐鑫 ESP32-S3-DevKitC-1 v1.1](https://docs.espressif.com/projects/esp-dev-kits/zh_CN/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html)、[Raspberry Pi Pico](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html) 与 [Arduino UNO R3](https://docs.arduino.cc/hardware/uno-rev3/) 原厂文档。
+打开 `/tutorials?book=hardware-atlas`，在模型外横向滑动切换硬件。拖动模型旋转，双指缩放，点编号或说明查看部件。全屏时按 Esc 可退出。四款示例模型支持拆开和合拢。四旋翼无人机提供慢速转桨演示，点选部件时会一同高亮同组的桨叶或电机。对已有的默认图鉴再次运行上述示例脚本，可单独补入四旋翼，保留原有编辑。自定义 GLB 需要包含多个可独立移动的网格才能拆开。模型使用 WebGL 2，外观与布线仅作教学示意。三款开发板的参数和布局参考 [乐鑫 ESP32-S3-DevKitC-1 v1.1](https://docs.espressif.com/projects/esp-dev-kits/zh_CN/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html)、[Raspberry Pi Pico](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html) 与 [Arduino UNO R3](https://docs.arduino.cc/hardware/uno-rev3/) 原厂文档。
 
 ## 实践流程
 

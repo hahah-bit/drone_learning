@@ -16,10 +16,11 @@ export interface HardwarePart {
   detail: string;
   x: number;
   y: number;
-  icon: "usb" | "button" | "led" | "chip" | "antenna" | "pins" | "power" | "clock" | "sensor" | "other";
+  icon: "usb" | "button" | "led" | "chip" | "antenna" | "pins" | "power" | "clock" | "sensor" | "other"
+    | "rotor" | "motor" | "frame" | "battery" | "shell" | "camera";
   links: HardwareLink[];
 }
-export type BoardKind = "esp32" | "pico" | "uno";
+export type BoardKind = "esp32" | "pico" | "uno" | "quadcopter";
 export interface HardwareData {
   name: string;
   subtitle: string;

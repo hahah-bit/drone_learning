@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
-  ArrowUpRight, ChevronLeft, ChevronRight, Crosshair, Layers, Maximize2, Minimize2, Minus,
+  ArrowUpRight, ChevronLeft, ChevronRight, Crosshair, Fan, Layers, Maximize2, Minimize2, Minus,
   Move3d, Plus, RotateCcw, RotateCw, Scan, X,
 } from "lucide-react";
 import type { HardwareData, HardwareLink, HardwarePart } from "./index";
@@ -45,6 +45,7 @@ function Inspector({ item, assetUrl, publicRoot, placing = null, onPlace }: Prop
   const [active, setActive] = useState(-1);
   const [over, setOver] = useState(-1);
   const [split, setSplit] = useState(false);
+  const [spinning, setSpinning] = useState(false);
   const [photoZoom, setPhotoZoom] = useState(1);
   const pointers = useRef(new Map<number, Point>());
   const moved = useRef(false);
@@ -158,7 +159,7 @@ function Inspector({ item, assetUrl, publicRoot, placing = null, onPlace }: Prop
     else scene.current?.zoom(by);
   }
   function reset() {
-    select(-1); setSplit(false); setPhotoZoom(1); scene.current?.reset();
+    select(-1); setSplit(false); setSpinning(false); setPhotoZoom(1); scene.current?.reset();
   }
   function press(e: PointerEvent<HTMLDivElement>) {
     if (e.button !== 0 || (e.target as Element).closest("button") || ready !== "ready") return;
@@ -279,6 +280,13 @@ function Inspector({ item, assetUrl, publicRoot, placing = null, onPlace }: Prop
               <button type="button" disabled={!enabled} aria-label="缩小" title="缩小" onClick={() => zoom(1/1.22)}><Minus /></button>
               <button type="button" disabled={!enabled} aria-label="放大" title="放大" onClick={() => zoom(1.22)}><Plus /></button>
               <button type="button" disabled={!enabled} aria-label="复位" title="复位" onClick={reset}><Scan /></button>
+              {visual === "quadcopter" && <><i />
+                <button type="button" disabled={!enabled} className="at-spin" aria-pressed={spinning}
+                  aria-label={spinning ? "暂停转桨" : "转桨"} title={spinning ? "暂停转桨" : "转桨"}
+                  onClick={() => { scene.current?.spin(!spinning); setSpinning(!spinning); }}>
+                  <Fan /><span>{spinning ? "暂停" : "转桨"}</span>
+                </button>
+              </>}
               {!isPhoto && (visual !== "glb" || scene.current?.canSplit) && <><i />
                 <button type="button" disabled={!enabled} aria-pressed={split} onClick={() => {
                   scene.current?.split(!split); setSplit(!split);

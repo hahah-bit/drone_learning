@@ -10,6 +10,7 @@
     "./hardware-view": "./src/HardwareView.tsx",
     "./part-art": "./src/PartArt.tsx",
     "./model-assets": "./src/modelAssets.ts",
+    "./quadcopter": "./src/quadcopter.ts",
     "./use-expanded-sheet": "./src/useExpandedSheet.ts",
     "./flow-art": "./src/FlowArt.tsx",
     "./pcb-photo.jpg": "./src/pcb-photo.jpg"

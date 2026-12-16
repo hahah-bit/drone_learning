@@ -9,7 +9,7 @@ from alembic.operations import Operations
 from sqlalchemy import select, text
 
 from app.models import AuditEvent, Course
-from app.seed_hardware import BOOK_ID, seed_hardware
+from app.seed_hardware import BOOK_ID, SLUG, seed_hardware
 from tests.test_flows import _glb
 from tests.test_media_import import _make_png
 
@@ -152,11 +152,12 @@ def test_upgrade_and_shared_presets(client, admin1_client, test_app):
         assert not conn.execute(text("PRAGMA foreign_key_check")).all()
     with test_app.state.session_factory() as db:
         assert set(db.scalars(select(Course.template))) == {"standard"}
-        assert seed_hardware(db) == 3
+        assert seed_hardware(db) == 4
     path = f"/{BOOK_ID}/hardware"
     boards = client.get(PUBLIC + path).json()["items"]
-    assert [b["visual"] for b in boards] == ["esp32", "pico", "uno"]
+    assert [b["visual"] for b in boards] == ["esp32", "pico", "uno", "quadcopter"]
     assert all(len(b["parts"]) == 6 for b in boards)
+    assert {p["icon"] for p in boards[-1]["parts"]} == {"rotor", "motor", "frame", "battery", "shell", "camera"}
     editor, token = admin1_client
     editor.headers.update({"X-CSRF-Token": token})
     editor.put(f"{ADMIN}{path}/{boards[0]['id']}", json={**BOARD, "expected_version": 1}).raise_for_status()
@@ -164,3 +165,51 @@ def test_upgrade_and_shared_presets(client, admin1_client, test_app):
         assert seed_hardware(db) == 0
     assert editor.get(ADMIN + path).json()["items"][0]["name"] == BOARD["name"]
     assert client.get(PUBLIC + path).json()["items"] == boards
+
+
+def test_seed_existing_atlas_adds_only_quadcopter_and_respects_removals(client, admin1_client, test_app):
+    editor, token = admin1_client
+    editor.headers.update({"X-CSRF-Token": token})
+    path = f"/{BOOK_ID}/hardware"
+    with test_app.state.session_factory() as db:
+        db.add(Course(id=BOOK_ID, slug=SLUG, template="hardware", name="编辑后的图鉴"))
+        db.commit()
+    old = editor.post(ADMIN + path, json=BOARD).json()
+    with test_app.state.session_factory() as db:
+        assert seed_hardware(db) == 1
+        assert seed_hardware(db) == 0
+        assert db.get(Course, BOOK_ID).name == "编辑后的图鉴"
+    quad, = client.get(PUBLIC + path).json()["items"]
+    assert quad["visual"] == "quadcopter" and quad["status"] == "published"
+    assert editor.get(ADMIN + path).json()["items"] == [old, quad]
+    endpoint = f"{ADMIN}{path}/{quad['id']}"
+    # Even replacing the original preset with a different model must not re-create it.
+    editor.put(endpoint, json={**BOARD, "expected_version": 1}).raise_for_status()
+    editor.post(endpoint + "/unpublish", json={"expected_version": 2}).raise_for_status()
+    with test_app.state.session_factory() as db:
+        assert seed_hardware(db) == 0
+    assert client.get(PUBLIC + path).json()["items"] == []
+    editor.delete(endpoint + "?expected_version=3").raise_for_status()
+    with test_app.state.session_factory() as db:
+        assert seed_hardware(db) == 0
+    assert editor.get(ADMIN + path).json()["items"] == [old]
+
+
+def test_seed_ignores_custom_atlas_and_manually_added_quadcopter(admin1_client, test_app):
+    editor, token = admin1_client
+    editor.headers.update({"X-CSRF-Token": token})
+    with test_app.state.session_factory() as db:
+        custom = Course(slug=SLUG, template="hardware", name="自建图鉴")
+        db.add(custom)
+        db.commit()
+        assert seed_hardware(db) == 0
+        assert db.get(Course, BOOK_ID) is None
+        custom.slug = "custom-atlas"
+        db.commit()
+        db.add(Course(id=BOOK_ID, slug=SLUG, template="hardware", name="认识硬件"))
+        db.commit()
+    path = f"{ADMIN}/{BOOK_ID}/hardware"
+    draft = editor.post(path, json={**BOARD, "visual": "quadcopter"}).json()
+    with test_app.state.session_factory() as db:
+        assert seed_hardware(db) == 0
+    assert editor.get(path).json()["items"] == [draft]

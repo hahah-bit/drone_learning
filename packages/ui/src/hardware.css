@@ -159,6 +159,15 @@ body:has(.at-sheet:modal,.at-info-sheet:modal) { overflow: hidden }
 .at-tools button[aria-pressed=true] { background:var(--cyan); color:white }
 .at-tools svg { height:16px; width:16px }
 .at-tools i { height:16px; margin:0 4px; border-left:1px solid var(--edge) }
+@container (max-width: 382px) {
+  .at-tools:has(.at-spin) { gap:0 }
+  .at-tools:has(.at-spin) i { margin-inline:1px }
+  .at-tools:has(.at-spin) button { min-width:27px; padding-inline:6px }
+}
+@container (max-width: 303px) {
+  .at-tools:has(.at-spin) i { display:none }
+  .at-tools:has(.at-spin) button { min-width:24px; padding-inline:4px }
+}
 .at-info-sheet { max-width:min(92vw,560px); max-height:85dvh; margin:auto; box-shadow:0 20px 90px #1b272946 }
 .at-info-sheet[open] { animation:at-fade .2s ease-out }
 .at-info-sheet::backdrop { background:#13242163; backdrop-filter:blur(7px) }

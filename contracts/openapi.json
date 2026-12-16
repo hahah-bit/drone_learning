@@ -7646,6 +7646,7 @@
        "esp32",
        "pico",
        "uno",
+       "quadcopter",
        "image",
        "glb"
       ],
@@ -7729,6 +7730,7 @@
        "esp32",
        "pico",
        "uno",
+       "quadcopter",
        "image",
        "glb"
       ],
@@ -7898,7 +7900,13 @@
        "power",
        "clock",
        "sensor",
-       "other"
+       "other",
+       "rotor",
+       "motor",
+       "frame",
+       "battery",
+       "shell",
+       "camera"
       ],
       "title": "Icon",
       "default": "other"
@@ -7975,6 +7983,7 @@
        "esp32",
        "pico",
        "uno",
+       "quadcopter",
        "image",
        "glb"
       ],

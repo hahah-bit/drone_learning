@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { replaceEqualDeep, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import {
-  ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, Box, Check, ChevronRight, Copy, Cpu, Crosshair,
+  ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, Box, Check, ChevronRight, Copy, Cpu, Crosshair, Drone,
   Eye, Image, Link2, Pencil, Plus, Save, Table2, Trash2, Upload, X,
 } from "lucide-react";
 import { api, apiJson } from "@drone/api-client";
@@ -19,12 +19,15 @@ const assets = "/api/v1/admin/assets";
 const site = import.meta.env.DEV ? location.protocol + "//" + location.hostname + ":3000" : "";
 const visuals = {
   esp32: boardPresets.esp32.name, pico: boardPresets.pico.name, uno: boardPresets.uno.name,
+  quadcopter: boardPresets.quadcopter.name,
   image: "自定义图片", glb: "自定义 GLB",
-};
+} satisfies Record<HardwareData["visual"], string>;
 const icons = {
   usb: "USB 接口", button: "按键", led: "指示灯", chip: "芯片", antenna: "天线",
-  pins: "排针", power: "电源", clock: "时钟", sensor: "传感器", other: "其他",
-};
+  pins: "排针", power: "电源", clock: "时钟", sensor: "传感器",
+  rotor: "螺旋桨", motor: "无刷电机", frame: "X 形机架", battery: "电池", shell: "机身外壳", camera: "云台相机",
+  other: "其他",
+} satisfies Record<HardwarePart["icon"], string>;
 const tabs = [
   ["basic", "基本信息", Cpu], ["parts", "部件标注", Crosshair], ["specs", "参数与资料", Table2],
 ] as const;
@@ -118,7 +121,7 @@ function General({ data: d, edit, upload }: {
       <span className="form-label">展示素材</span>
       <div className="hwb-choices" role="group" aria-label="展示素材">
         {(Object.keys(visuals) as Visual[]).map(v => {
-          const Icon = v === "image" ? Image : v === "glb" ? Box : Cpu;
+          const Icon = v === "image" ? Image : v === "glb" ? Box : v === "quadcopter" ? Drone : Cpu;
           return <button key={v} aria-pressed={d.visual === v} onClick={() => choose(v)}>
             <Icon size={18} />{visuals[v]}{d.visual === v && <Check size={15} />}
           </button>;
@@ -414,7 +417,7 @@ function Editor({ book, initial, duplicate, order, apiPath, back, refresh }: {
   return <div className="hwb-editor">
     <Link className="library-back" to={back}><ArrowLeft size={15} /> 返回《{book.name}》</Link>
     <PageHeader title={data.name || (base ? "编辑硬件" : "新增硬件")}
-      subtitle={dirty ? "有未保存的修改" : !base ? "选择内置开发板，或上传自己的图片和模型。" :
+      subtitle={dirty ? "有未保存的修改" : !base ? "选择内置模型，或上传自己的图片和模型。" :
         live ? base.has_changes ? "已发布，有待发布的修改" : "已发布" : "草稿"}
       actions={<>
         {live && book.visible && <a className="btn btn-sm" href={webUrl(book, base.id)} target="_blank" rel="noreferrer">
@@ -505,7 +508,7 @@ export default function HardwareBook({ book }: { book: Book }) {
         展示页 · {live} 款已发布 <ArrowUpRight size={14} />
       </a>}
     </header>
-    {!items.length && <EmptyState title="添加第一款硬件" description="从预设开发板开始，或为自定义图片与模型添加部件标注。"
+    {!items.length && <EmptyState title="添加第一款硬件" description="从开发板或四旋翼无人机开始，也可以为自己的图片与模型添加部件标注。"
       action={<Link className="btn btn-sm" to={back + "&hardware=new"}><Plus size={14} /> 选择素材</Link>} />}
     {items.map((item, i) => {
       const edit = back + "&hardware=" + item.id;

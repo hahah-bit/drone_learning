@@ -23,6 +23,7 @@ services:
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5-mini}
+      SAG_WEB_HOSTS: ${SAG_WEB_HOSTS:-}
       ADMIN_AUTH_MODE: ${ADMIN_AUTH_MODE:-gateway}
       DATABASE_URL: postgresql+psycopg://drone:${POSTGRES_PASSWORD}@db:5432/drone_learning
       SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET}

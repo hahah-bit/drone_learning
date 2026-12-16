@@ -180,9 +180,38 @@ html, body, #root { min-height: 100% }
 }
 
 /* Forms */
+textarea.input.expanding-field {
+  display: block;
+  min-width: 0;
+  line-height: 1.45;
+  resize: none;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+  /* Give the next control time to receive the click before the row contracts. */
+  transition: height .22s cubic-bezier(.2,.8,.2,1) .14s, box-shadow .22s, background .22s;
+}
+textarea.input.expanding-field[rows="1"]:not(:focus) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+textarea.input.expanding-field:focus {
+  scale: 1;
+  max-height: max(126px, 42dvh);
+  line-height: 1.6;
+  font-size: 15px;
+  background: white;
+  transition-delay: 0s;
+}
+textarea.input.expanding-field:not([rows="1"]):focus { max-height: max(10lh, 42dvh) }
+textarea.input.expanding-field:read-only { color: var(--muted) }
+@media (max-width: 640px) {
+  textarea.input.expanding-field:focus { font-size: 16px }
+}
 .form-group {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: 6px;
   margin-bottom: 14px;
 }
@@ -256,7 +285,7 @@ html, body, #root { min-height: 100% }
 
 .editor-meta-grid {
   display: grid;
-  grid-template-columns: 2fr 1.2fr 1.2fr;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1.2fr);
   gap: 12px;
   margin-bottom: 12px;
 }
@@ -280,6 +309,7 @@ html, body, #root { min-height: 100% }
 
 .editor-pane-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -290,9 +320,11 @@ html, body, #root { min-height: 100% }
   font-weight: 600;
   color: var(--muted);
 }
+.editor-pane-header .btn { white-space: nowrap; }
 
 .editor-textarea {
   flex: 1;
+  transition: min-height .22s ease .14s, box-shadow .22s;
   width: 100%;
   min-height: 480px;
   padding: 14px;
@@ -307,6 +339,10 @@ html, body, #root { min-height: 100% }
 
 .editor-textarea:focus {
   outline: none;
+  scale: 1;
+  min-height: clamp(560px, 74dvh, 860px);
+  transition-delay: 0s;
+  box-shadow: inset 0 0 0 2px #a9c54c96;
 }
 
 .editor-preview {

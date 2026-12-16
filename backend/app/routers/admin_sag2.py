@@ -4,19 +4,20 @@ from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.errors import ApiError
 from app.deps import AuthContext, get_current_user, get_db, get_settings_dep, require_csrf
 from app.models import User
-from app.sag_models import SagSource
+from app.sag_models import SagChunk, SagSource
 from app.schemas import DocumentType, StatusOkResponse
 from app.services.audit import record_audit
 from app.services.sag_answer import Answer, Provider, Question, LOCAL_MODEL, answer_question
+from app.services.sag_web import WebPreview, WebRequest, read_page
 from app.services.sag2 import (
     MAX_FILE_BYTES,
     MAX_TEXT_CHARS,
@@ -24,6 +25,7 @@ from app.services.sag2 import (
     add_text_source,
     available_source_filter,
     file_to_text,
+    upsert_web_source,
 )
 
 router = APIRouter(prefix="/api/v1/admin/sag2", tags=["admin-sag2"])
@@ -44,7 +46,7 @@ class SourceInfo(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
-    kind: Literal["file", "text", "document"]
+    kind: Literal["file", "text", "document", "web"]
     title: str
     url: str | None
     document_id: str | None
@@ -57,6 +59,19 @@ class SourceInfo(BaseModel):
 
 class SourceList(BaseModel):
     items: list[SourceInfo]
+
+
+class SourceChunk(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    ordinal: int
+    section: str | None
+    body: str
+
+
+class SourceChunks(BaseModel):
+    items: list[SourceChunk]
+    total: int
 
 
 class TextImport(BaseModel):
@@ -97,6 +112,57 @@ def list_sources(
         SourceInfo.model_validate(source).model_copy(update={"available": available})
         for source, available in rows
     ])
+
+
+@router.get("/sources/{source_id}/chunks")
+def inspect_chunks(
+    source_id: str,
+    page: int = Query(1, ge=1, le=100_000),
+    page_size: int = Query(8, ge=1, le=50),
+    q: str = Query("", max_length=200),
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> SourceChunks:
+    # Admins can review disabled sources before enabling them. Unpublished versions stay hidden.
+    visible = select(SagSource.id).where(SagSource.id == source_id, available_source_filter(db))
+    if not db.scalar(visible):
+        raise ApiError(404, "SOURCE_NOT_FOUND", "资料已移除或暂不可用")
+    rows = select(SagChunk).where(SagChunk.source_id.in_(visible))
+    if term := q.strip():
+        rows = rows.where(or_(
+            SagChunk.section.icontains(term, autoescape=True), SagChunk.body.icontains(term, autoescape=True),
+        ))
+    total = db.scalar(rows.with_only_columns(func.count(SagChunk.ordinal))) or 0
+    items = db.scalars(rows.order_by(SagChunk.ordinal).offset((page - 1) * page_size).limit(page_size))
+    return SourceChunks(items=[SourceChunk.model_validate(row) for row in items], total=total)
+
+
+@router.post("/web/preview")
+def preview_website(
+    payload: WebRequest,
+    db: Session = Depends(get_db),
+    _auth: AuthContext = Depends(require_csrf),
+    settings: Settings = Depends(get_settings_dep),
+) -> WebPreview:
+    db.rollback()
+    return read_page(payload.url, settings.sag_web_hosts, preview=True).preview
+
+
+@router.post("/web/import")
+def import_website(
+    payload: WebRequest,
+    db: Session = Depends(get_db),
+    auth: AuthContext = Depends(require_csrf),
+    settings: Settings = Depends(get_settings_dep),
+) -> SourceInfo:
+    actor_id = auth.user.id
+    db.rollback()
+    page = read_page(payload.url, settings.sag_web_hosts)
+    source = upsert_web_source(
+        db, title=page.preview.title, url=page.preview.url, content=page.content, actor_id=actor_id,
+    )
+    db.commit()
+    return SourceInfo.model_validate(source)
 
 
 @router.post("/sources/text")

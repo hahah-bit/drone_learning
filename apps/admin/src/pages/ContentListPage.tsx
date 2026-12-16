@@ -5,6 +5,7 @@ import { Plus, Upload, Search, Pencil, RotateCcw } from "lucide-react";
 import { api, apiJson } from "@drone/api-client";
 import { DOC_TYPES } from "@drone/ui";
 import {
+  ExpandableField,
   PageHeader,
   LoadingState,
   ErrorState,
@@ -391,10 +392,9 @@ export function ContentListPage() {
             <label className="form-label" htmlFor="new-doc-title">
               标题 *
             </label>
-            <input
+            <ExpandableField
               id="new-doc-title"
               className="input"
-              type="text"
               maxLength={150}
               required
               autoFocus

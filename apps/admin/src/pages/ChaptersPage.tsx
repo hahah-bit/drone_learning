@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Save, Trash2, Eye, EyeOff, Pencil, X } from "lucide-react";
 import { api, apiJson, ApiError } from "@drone/api-client";
 import {
+  ExpandableField,
   PageHeader,
   AlertBanner,
   LoadingState,
@@ -168,7 +169,7 @@ export function ChaptersPage() {
               <label className="form-label" htmlFor="ch-title">
                 章节名称 *
               </label>
-              <input
+              <ExpandableField
                 id="ch-title"
                 className="input"
                 maxLength={150}
@@ -285,8 +286,8 @@ export function ChaptersPage() {
                       </td>
                       <td>
                         {isEditing ? (
-                          <input
-                            className="input"
+                          <ExpandableField
+                            aria-label="章节名称" className="input"
                             style={{ padding: "5px 8px" }}
                             value={editTitle}
                             onChange={(e) => setEditTitle(e.target.value)}

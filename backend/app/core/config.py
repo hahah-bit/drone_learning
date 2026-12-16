@@ -83,6 +83,7 @@ class Settings:
     deepseek_model: str = "deepseek-flash"
     openai_api_key: str = field(default="", repr=False)
     openai_model: str = "gpt-5-mini"
+    sag_web_hosts: str = ""
 
     @property
     def is_production(self) -> bool:
@@ -141,6 +142,7 @@ class Settings:
             deepseek_model=_env_get("DEEPSEEK_MODEL", "", dotenv_values).strip() or "deepseek-flash",
             openai_api_key=_env_get("OPENAI_API_KEY", "", dotenv_values).strip(),
             openai_model=_env_get("OPENAI_MODEL", "", dotenv_values).strip() or "gpt-5-mini",
+            sag_web_hosts=_env_get("SAG_WEB_HOSTS", "", dotenv_values),
         )
 
 

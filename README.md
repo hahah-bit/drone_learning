@@ -56,7 +56,20 @@ Windows 推荐 WSL2。端口为 web 3000、admin 5173 和 api 8000。管理端�
 
 「SAG2 助手 → 知识库」可以批量添加 Markdown、UTF-8 文本或带文字层的 PDF（每份最多 10 MiB），也可以粘贴正文并附上原文网址。
 在「站内内容」勾选要使用的教程、问题或笔记。检索只使用已选且可见的发布版本，重新发布时同步，隐藏或下架时停止引用。
+在「查看片段」按章节、页码或关键词核对入库文本。「只问这份资料」会限定检索范围。停用资料后仍可由管理员核对内容。
 对话历史保存在当前浏览器，移除知识库资料不会清空已有对话。展示端助手目前只提供站内搜索入口。
+
+### 按需导入公开网页
+
+1. 在「添加资料 → 网站」输入公开的 HTTPS 文档网址，可先试用 [PX4 中文文档](https://docs.px4.io/main/zh/)。
+2. 点击「预览网页」只读取当前页并列出最多 100 个同站链接。筛选并勾选有权使用的页面，一次最多选 10 页。可直接粘贴未列出的文章地址。
+3. 点击「导入所选页面」，按顺序读取，出错时暂停。停止后续导入会保留已完成的页面。同一网址刷新已有资料，保留启用状态。可在知识库内核对来源和实际正文。
+
+导入器使用 [Protego](https://github.com/scrapy/protego) 解析 robots.txt，遵守页面禁止索引、存档和摘录的标记。同一 API 进程内每个站点串行访问，间隔至少 2 秒，尊重更长的站点延时和限流冷却时间。遇到拒绝、要求登录或无法核实规则时停止。不会递归抓取、执行网页脚本或跨站跳转。部署多个 API 进程时，建议将导入请求统一路由到一个进程以共用限速状态。
+
+默认允许 docs.px4.io、docs.qgroundcontrol.com、ardupilot.org、docs.espressif.com、www.bitcraze.io、mavlink.io 和 mavsdk.mavlink.io。可在服务端 `SAG_WEB_HOSTS` 追加可信的公开文档域名，以英文逗号分隔，无通配符、协议或路径，重启 API 后生效。请自行核对站点许可，保留出处。PX4 文档遵循[项目授权](https://github.com/PX4/PX4-Autopilot/blob/main/docs/LICENSE)。
+
+### 初始资料
 
 在 backend 目录用已安装项目依赖的 Python 执行下列命令。已有数据库升级到 `0003_sag2` 即可，无需重置。
 
@@ -65,15 +78,18 @@ alembic upgrade head
 python -m app.seed_sag2
 ```
 
-第二条命令可选，需要联网。脚本按网址跳过已存在的资料，向本机数据库导入 6 篇
+第二条命令可选，需要联网。脚本按网址跳过已存在的资料，导入 6 篇教程和博客，包括
 [乐鑫 ESP-Drone 教程](https://docs.espressif.com/projects/espressif-esp-drone/zh-cn/latest/gettingstarted.html)、
 [Bitcraze 教程](https://www.bitcraze.io/documentation/tutorials/getting-started-with-crazyflie-2-x/)
 和[开发博客](https://www.bitcraze.io/2024/05/the-crazyflie-2-1-brushless-is-getting-optional-propeller-guards/)。
-每份保留原文地址并单列中文导读。可尝试提问「ESP-Drone 的主控板和扩展板有什么区别？」并展开引用核对来源。
+另有 5 份公开 PDF 选读，涵盖[教育无人机](https://doi.org/10.3390/drones9110797)、[四旋翼原理](https://www.nasa.gov/wp-content/uploads/2020/05/aam-science-behind-quadcopters-student-guide_1.pdf)、[开源飞控与仿真](https://doi.org/10.3390/electronics13234785)、[野外记录](https://doi.org/10.3390/f12070957)和[检查单示例](https://www.faa.gov/documentlibrary/media/advisory_circular/ac_107-2a.pdf)。脚本核对文件摘要后，只保存中文导读、选读文字、页码、出处及许可信息。原书更新时会停止导入该份资料，待重新核对。上传的扫描件需先做 OCR。
 
-- 默认本地模式按章节或页码分段，以 BM25 和标题排序融合检索中英文资料，摘录命中的原文并标注出处。问答流程参考 [RAG 问答技能](https://github.com/ericrisco/rsc-harness/blob/main/skills/rag/SKILL.md)。当前适用于小型资料库，查询时会扫描选定范围的文本片段。
-- 云端模型可选。在部署环境或项目根目录私有 `.env` 中设置 `DEEPSEEK_API_KEY` / `DEEPSEEK_MODEL` 或 `OPENAI_API_KEY` / `OPENAI_MODEL`，重启 API 进程。Compose 使用 `docker compose -f infra/docker-compose.yml up -d --force-recreate api`。前端只读取配置状态和模型名称。
-- 使用云端模式会把本轮问题、近期提问和检索片段发送给对应服务商。服务端核对返回的原文、关键数字和引用编号，失败时退回本地摘录。核对引文无法保证模型的推断正确。
+### 选择回答方式
+
+- 本地检索按章节或页码分段，融合 BM25、标题和章节匹配，摘录命中的原文。问答流程参考 [RAG 问答技能](https://github.com/ericrisco/rsc-harness/blob/main/skills/rag/SKILL.md)。当前适用于小型资料库，查询时扫描选定范围的文本片段。
+- 可在服务端私有 `.env` 中设置 `DEEPSEEK_API_KEY` / `DEEPSEEK_MODEL` 或 `OPENAI_API_KEY` / `OPENAI_MODEL`，重启 API 进程。Compose 使用 `docker compose -f infra/docker-compose.yml up -d --force-recreate api`。前端只读取配置状态和模型名称。首次使用优先选择已配置的 DeepSeek、OpenAI，其次为本地检索。手动选择会保存在当前浏览器。直接请求 API 省略 provider 时仍使用本地检索。
+- 「资料 + 模型」将模型补充与有出处的内容分开。「仅据资料」缺少匹配片段时不会请求模型。「纯模型」跳过资料检索。云端模式会发送本轮问题和近期同范围对话，使用资料时还会发送命中片段。敏感内容请切换至本地检索。
+- 点击答案中的编号可核对章节、原文和页码。服务端按段检查出处编号和数字，遇到格式或引用错误最多请求一次重写。回答栏显示实际模型、耗时和服务商返回的 token 用量。若调用失败，有资料时改用本地摘录并提示原因。引用校验不能保证每条推断正确。
 - 对话接口 `POST /api/v1/admin/sag2/chat` 预留 `web_search`。目前传入 `true` 返回 501，正常问答不会搜索互联网。
 
 ## 云端部署（单机 Docker Compose）

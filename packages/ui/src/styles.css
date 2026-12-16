@@ -86,11 +86,11 @@ a:hover{text-decoration:underline}
 .btn { justify-content: center; border-radius: 999px; transition: transform .22s, background .22s, box-shadow .22s }
 .btn:hover:not(:disabled) { transform: translateY(-1.5px); box-shadow: var(--shadow-sm) }
 .btn:active:not(:disabled) { transform: scale(.97) }
-:where(input:not([type]), input[type=text], input[type=search], input[type=url], textarea) {
-  transition: scale .26s cubic-bezier(.2,.8,.2,1), box-shadow .24s, background .24s;
+:where(input:not([type]), input[type=text], input[type=search], input[type=url], input[type=password], input[type=number], textarea) {
+  transition: scale .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s, background .22s;
 }
-:where(input:not([type]), input[type=text], input[type=search], input[type=url], textarea):focus {
-  scale: 1.012;
+:where(input:not([type]), input[type=text], input[type=search], input[type=url], input[type=password], input[type=number], textarea):focus {
+  scale: 1.012 1.07;
   box-shadow: 0 0 0 3px #b3d7353b, var(--shadow-sm);
 }
 .prose a { text-decoration: underline; text-decoration-color: #819839 }
@@ -279,4 +279,86 @@ a:hover{text-decoration:underline}
   .desk-commands .btn { padding: 7px 11px; font-size: 12px }
   .desk-path { font-size: 12px; gap: 6px }
   .desk-path .desk-parent { display: none }
+}
+
+/* Keep native form semantics and keyboard navigation, including in top-layer dialogs. */
+.deck select:not([multiple]) {
+  cursor: pointer;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  transition: background-color .2s, box-shadow .2s, border-color .2s;
+}
+.deck select:disabled { cursor: not-allowed }
+.deck select:not(:disabled):hover { border-color: #34373e45 }
+.deck select:not([multiple]):focus-visible {
+  outline: 2px solid #cbe882;
+  outline-offset: 1px;
+}
+@supports (appearance: base-select) {
+  .deck select:not([multiple]), .deck select:not([multiple])::picker(select) {
+    appearance: base-select;
+  }
+  .deck select:not([multiple]) {
+    align-items: center;
+    justify-content: space-between;
+    gap: 9px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .deck select::picker-icon {
+    content: "";
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin: -3px 4px 0 0;
+    border: solid #555a64;
+    border-width: 0 1.6px 1.6px 0;
+    transform: rotate(45deg);
+    transition: transform .18s ease;
+  }
+  .deck select:open::picker-icon { transform: translateY(3px) rotate(225deg) }
+  .deck select::picker(select) {
+    min-inline-size: min(anchor-size(width), calc(100vw - 24px));
+    max-inline-size: min(max(440px, anchor-size(width)), calc(100vw - 24px));
+    max-block-size: min(360px, 43dvh);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    margin-block: 6px;
+    padding: 6px;
+    background: linear-gradient(150deg, #fff, #f5f6f8);
+    color: var(--text);
+    border: 1px solid #22242a17;
+    border-radius: 16px;
+    box-shadow: 0 16px 36px -10px #24293336, 0 3px 8px #2429330c, inset 0 1px white;
+  }
+  .deck select option {
+    font-family: inherit;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 14px;
+    line-height: 1.5;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    color: #393c44;
+    transition: background-color .14s;
+  }
+  .deck select option::checkmark {
+    order: 1;
+    margin-left: auto;
+    content: "✓";
+    font-weight: 650;
+    color: #49600a;
+  }
+  .deck select option:not(:disabled):is(:hover,:focus-visible) { background: #e8eaf0; outline: 0 }
+  .deck select option:checked { background: #e9f6c3; color: #293315; font-weight: 600 }
+  .deck select option:disabled { color: var(--faint); opacity: .7; cursor: not-allowed }
+  @media (prefers-reduced-motion: no-preference) {
+    .deck select:open::picker(select) { animation: picker-open .16s ease-out }
+    @keyframes picker-open { from { opacity: 0; scale: .985 } }
+  }
 }

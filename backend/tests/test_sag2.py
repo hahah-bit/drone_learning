@@ -4,6 +4,7 @@ import io
 import json
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -100,7 +101,23 @@ def test_opt_in_follows_only_published_revision_and_revokes_access(test_app, adm
         db.commit()
     assert editor.post(f"{doc_path}/unpublish", json={"expected_version": second["version"]}).status_code == 200
     assert not editor.get(f"{BASE}/sources").json()["items"][0]["available"]
+    assert editor.get(f"{BASE}/sources/{source['id']}/chunks").status_code == 404
     assert editor.post(f"{BASE}/chat", json=question).json()["citations"] == []
+
+
+def test_review_chunks_by_page_section_or_literal_substring(admin1_client, client):
+    editor, token = admin1_client
+    editor.headers.update({"X-CSRF-Token": token})
+    source = editor.post(f"{BASE}/sources/text", json={
+        "title": "日志笔记", "content": "# 开始\n文字材料\n# 附录\nFlight Review 100%\n# 结束\n存档",
+    }).json()
+    endpoint = f"{BASE}/sources/{source['id']}/chunks"
+    assert client.get(endpoint).status_code == 401
+    assert editor.get(endpoint, params={"page_size": 51}).status_code == 422
+    response = editor.get(endpoint, params={"page_size": 1, "page": 2}).json()
+    assert response == {"items": [{"ordinal": 1, "section": "附录", "body": "Flight Review 100%"}], "total": 3}
+    for term in ("附录", "flight", "%"):
+        assert editor.get(endpoint, params={"q": term}).json() == {**response, "total": 1}
 
 
 @pytest.mark.parametrize("provider", ["deepseek", "openai"])
@@ -145,6 +162,133 @@ def test_model_uses_server_secret_and_withdraws_unverified_or_stale_results(
     withdrawn = editor.post(f"{BASE}/chat", json=question)
     assert withdrawn.status_code == 409
     assert quote not in withdrawn.text
+
+
+@pytest.fixture()
+def configured_chat(test_app, admin1_client, monkeypatch):
+    editor, token = admin1_client
+    editor.headers.update({"X-CSRF-Token": token})
+    settings = replace(test_app.state.settings, deepseek_api_key="dummy-test-key", deepseek_model="configured-model")
+    monkeypatch.setattr(test_app.state, "settings", settings)
+    post = Mock()
+    monkeypatch.setattr(httpx, "post", post)
+    source = editor.post(f"{BASE}/sources/text", json={
+        "title": "实验归档手册",
+        "content": "# 归档记录\n观察笔记的归档编号是 A-51。\n\n# 附录\n现场记录的归档编号是 B-62。",
+    })
+    assert source.status_code == 200
+    return editor, post, source.json()["id"]
+
+
+def _completion(*, claims=(), supplement="", tokens=100, finish_reason="stop"):
+    reply = json.dumps({"claims": claims, "supplement": supplement}, ensure_ascii=False)
+    return httpx.Response(200, request=httpx.Request("POST", "https://api.deepseek.com/chat/completions"), json={
+        "model": "returned-model-version",
+        "usage": {"total_tokens": tokens},
+        "choices": [{"message": {"content": reply}, "finish_reason": finish_reason}],
+    })
+
+
+def test_hybrid_followup_retains_valid_claims_and_reports_actual_model_usage(configured_chat):
+    editor, post, source_id = configured_chat
+    history = [{"role": "user", "content": "归档编号"}, {"role": "assistant", "content": "见手册。"}]
+    post.return_value = _completion(claims=[
+        {"text": "现场记录对应 B-62。", "sources": [2]},
+        {"text": "不存在的资料。", "sources": [1, 83]},
+        {"text": "错误归档编号为 A-99。", "sources": [1]},
+        {"text": "张冠李戴的 B-62。", "sources": [1]},
+        {"text": "1. 两类记录分别为 A-51 和 B-62。", "sources": [1, 2, 1]},
+    ], supplement="建议按日期整理。", tokens=418)
+    response = editor.post(f"{BASE}/chat", json={
+        "provider": "deepseek", "mode": "hybrid", "question": "这个主要讲了什么",
+        "history": history, "prior_source_ids": [source_id],
+    })
+    assert response.status_code == 200
+    post.assert_called_once()
+    body = post.call_args.kwargs["json"]
+    assert body["model"] == "configured-model"
+    payload = json.loads(body["messages"][1]["content"])
+    assert payload["question"] == "这个主要讲了什么" and payload["prior_dialog"] == history
+    assert [(item["number"], item["previous"]) for item in payload["evidence"]] == [(1, True), (2, True)]
+    data = response.json()
+    assert data["provider"] == data["requested_provider"] == "deepseek"
+    assert data["model_status"] == "answered" and data["model"] == "returned-model-version"
+    assert data["total_tokens"] == 418 and data["elapsed_ms"] >= 0 and data["retrieved_count"] == 2
+    assert data["warning"] and "现场记录对应 B-62。 [1]" in data["answer"]
+    assert "1. 两类记录分别为 A-51 和 B-62。 [2][1]" in data["answer"]
+    assert "模型补充" in data["answer"] and "建议按日期整理" in data["answer"]
+    assert not any(text in data["answer"] for text in ("不存在", "A-99", "张冠李戴"))
+    assert [(c["number"], c["section"]) for c in data["citations"]] == [(1, "附录"), (2, "归档记录")]
+
+
+@pytest.mark.parametrize(("mode", "scope"), [("strict", None), ("hybrid", [])])
+def test_no_evidence_in_strict_or_explicit_scope_skips_cloud(configured_chat, mode, scope):
+    editor, post, _ = configured_chat
+    data = editor.post(f"{BASE}/chat", json={
+        "provider": "deepseek", "mode": mode, "question": "葡萄糖浓度", "source_ids": scope,
+    }).json()
+    post.assert_not_called()
+    assert data["model_status"] == "no_evidence" and data["requested_provider"] == "deepseek"
+    assert data["provider"] == "local" and not data["citations"] and data["retrieved_count"] == 0
+
+
+def test_pure_model_sends_no_library_content_even_with_selected_sources(configured_chat):
+    editor, post, source_id = configured_chat
+    post.return_value = _completion(supplement="先确定归档规则。")
+    data = editor.post(f"{BASE}/chat", json={
+        "provider": "deepseek", "mode": "model", "question": "怎么制定归档编号？",
+        "source_ids": [source_id], "prior_source_ids": [source_id],
+    }).json()
+    post.assert_called_once()
+    messages = post.call_args.kwargs["json"]["messages"]
+    assert json.loads(messages[1]["content"])["evidence"] == []
+    assert not any(text in str(messages) for text in [source_id, "实验归档手册", "A-51", "B-62"])
+    assert data["provider"] == "deepseek" and data["answer"] == "先确定归档规则。"
+    assert not data["citations"] and data["retrieved_count"] == 0
+
+
+def test_previous_citations_do_not_confuse_the_new_numbering(configured_chat):
+    editor, post, source = configured_chat
+    post.side_effect = [
+        _completion(claims=[{"text": "无效。", "sources": [12]}], supplement="仅供参考"),
+        _completion(claims=[{"text": "编号为 A-51。[1]", "sources": [1]}]),
+    ]
+    data = editor.post(f"{BASE}/chat", json={
+        "provider": "deepseek", "question": "这个主要讲了什么", "prior_source_ids": [source],
+        "history": [{"role": "assistant", "content": "之前说的手册。 [12][3]"}],
+    }).json()
+    history = json.loads(post.call_args.kwargs["json"]["messages"][1]["content"])["prior_dialog"]
+    assert history[0]["content"] == "之前说的手册。"
+    assert data["answer"] == "编号为 A-51。 [1]" and data["total_tokens"] == 200
+
+
+def test_strict_retries_truncated_output_once_and_never_displays_supplement(configured_chat):
+    editor, post, source_id = configured_chat
+    post.side_effect = [
+        _completion(finish_reason="length", tokens=90),
+        _completion(claims=[{"text": "笔记归档为 A-51。", "sources": [1]}], supplement="未经核实", tokens=32),
+    ]
+    data = editor.post(f"{BASE}/chat", json={
+        "provider": "deepseek", "mode": "strict", "question": "请总结这份资料", "source_ids": [source_id],
+    }).json()
+    assert post.call_count == 2 and data["total_tokens"] == 122
+    assert data["answer"] == "笔记归档为 A-51。 [1]" and data["model_status"] == "answered"
+
+
+@pytest.mark.parametrize(("status", "reason"), [(401, "密钥无效"), (429, "请求过于频繁")])
+def test_provider_errors_fall_back_without_retrying_or_leaking_secrets(configured_chat, status, reason):
+    editor, post, _ = configured_chat
+    post.return_value = httpx.Response(
+        status, request=httpx.Request("POST", "https://api.deepseek.com/chat/completions"),
+        json={"error": {"message": "Internal trace, invalid key dummy-test-key"}},
+    )
+    response = editor.post(f"{BASE}/chat", json={"provider": "deepseek", "question": "观察笔记的归档编号"})
+    post.assert_called_once()
+    assert response.status_code == 200 and "dummy-test-key" not in response.text and "Internal trace" not in response.text
+    data = response.json()
+    assert data["requested_provider"] == "deepseek" and data["provider"] == "local"
+    assert data["model_status"] == "unavailable" and reason in data["warning"]
+    assert "A-51" in data["answer"] and data["citations"] and data["total_tokens"] is None
 
 
 def test_pdf_page_citation_and_explicit_file_errors(admin1_client):

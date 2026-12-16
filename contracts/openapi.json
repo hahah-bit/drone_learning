@@ -2948,6 +2948,165 @@
     }
    }
   },
+  "/api/v1/admin/sag2/sources/{source_id}/chunks": {
+   "get": {
+    "tags": [
+     "admin-sag2"
+    ],
+    "summary": "Inspect Chunks",
+    "operationId": "inspect_chunks_api_v1_admin_sag2_sources__source_id__chunks_get",
+    "parameters": [
+     {
+      "name": "source_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Source Id"
+      }
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 100000,
+       "minimum": 1,
+       "default": 1,
+       "title": "Page"
+      }
+     },
+     {
+      "name": "page_size",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 50,
+       "minimum": 1,
+       "default": 8,
+       "title": "Page Size"
+      }
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "default": "",
+       "title": "Q"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SourceChunks"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/sag2/web/preview": {
+   "post": {
+    "tags": [
+     "admin-sag2"
+    ],
+    "summary": "Preview Website",
+    "operationId": "preview_website_api_v1_admin_sag2_web_preview_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WebRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WebPreview"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/sag2/web/import": {
+   "post": {
+    "tags": [
+     "admin-sag2"
+    ],
+    "summary": "Import Website",
+    "operationId": "import_website_api_v1_admin_sag2_web_import_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WebRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SourceInfo"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/admin/sag2/sources/text": {
    "post": {
     "tags": [
@@ -4137,6 +4296,56 @@
        }
       ],
       "title": "Warning"
+     },
+     "requested_provider": {
+      "type": "string",
+      "enum": [
+       "local",
+       "deepseek",
+       "openai"
+      ],
+      "title": "Requested Provider",
+      "default": "local"
+     },
+     "model_status": {
+      "type": "string",
+      "enum": [
+       "local",
+       "answered",
+       "no_evidence",
+       "unconfigured",
+       "unavailable",
+       "invalid_response"
+      ],
+      "title": "Model Status",
+      "default": "local"
+     },
+     "elapsed_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Elapsed Ms"
+     },
+     "total_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Total Tokens"
+     },
+     "retrieved_count": {
+      "type": "integer",
+      "title": "Retrieved Count",
+      "default": 0
      }
     },
     "type": "object",
@@ -6917,6 +7126,24 @@
       ],
       "title": "Source Ids"
      },
+     "prior_source_ids": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "maxItems": 12,
+      "title": "Prior Source Ids"
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "hybrid",
+       "strict",
+       "model"
+      ],
+      "title": "Mode",
+      "default": "hybrid"
+     },
      "web_search": {
       "type": "boolean",
       "title": "Web Search",
@@ -7005,6 +7232,57 @@
     "type": "object",
     "title": "SiteSettingsPatchRequest"
    },
+   "SourceChunk": {
+    "properties": {
+     "ordinal": {
+      "type": "integer",
+      "title": "Ordinal"
+     },
+     "section": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Section"
+     },
+     "body": {
+      "type": "string",
+      "title": "Body"
+     }
+    },
+    "type": "object",
+    "required": [
+     "ordinal",
+     "section",
+     "body"
+    ],
+    "title": "SourceChunk"
+   },
+   "SourceChunks": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/SourceChunk"
+      },
+      "type": "array",
+      "title": "Items"
+     },
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     }
+    },
+    "type": "object",
+    "required": [
+     "items",
+     "total"
+    ],
+    "title": "SourceChunks"
+   },
    "SourceInfo": {
     "properties": {
      "id": {
@@ -7016,7 +7294,8 @@
       "enum": [
        "file",
        "text",
-       "document"
+       "document",
+       "web"
       ],
       "title": "Kind"
      },
@@ -7908,6 +8187,75 @@
      "type"
     ],
     "title": "ValidationError"
+   },
+   "WebLink": {
+    "properties": {
+     "url": {
+      "type": "string",
+      "title": "Url"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     }
+    },
+    "type": "object",
+    "required": [
+     "url",
+     "title"
+    ],
+    "title": "WebLink"
+   },
+   "WebPreview": {
+    "properties": {
+     "url": {
+      "type": "string",
+      "title": "Url"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "site": {
+      "type": "string",
+      "title": "Site"
+     },
+     "pages": {
+      "items": {
+       "$ref": "#/components/schemas/WebLink"
+      },
+      "type": "array",
+      "title": "Pages"
+     },
+     "message": {
+      "type": "string",
+      "title": "Message"
+     }
+    },
+    "type": "object",
+    "required": [
+     "url",
+     "title",
+     "site",
+     "pages",
+     "message"
+    ],
+    "title": "WebPreview"
+   },
+   "WebRequest": {
+    "properties": {
+     "url": {
+      "type": "string",
+      "maxLength": 2048,
+      "minLength": 1,
+      "title": "Url"
+     }
+    },
+    "type": "object",
+    "required": [
+     "url"
+    ],
+    "title": "WebRequest"
    }
   }
  }

@@ -1,19 +1,20 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowUpRight, BookOpen, FileText, FileUp, MessageCircle, Plus, Search, Trash2, X,
+  ArrowUpRight, BookOpen, FileSearch, FileText, FileUp, MessageCircle, Plus, Search, Trash2, X,
 } from "lucide-react";
 import { api, apiJson } from "@drone/api-client";
 import { DOC_TYPES, type DocType } from "@drone/ui";
-import { AlertBanner, EmptyState, ErrorState, LoadingState, Modal, Pagination } from "../components";
+import { ExpandableField, AlertBanner, EmptyState, ErrorState, LoadingState, Modal, Pagination } from "../components";
 import { adminDocTypeLabel, formatBytes, formatDateTime, getErrorMessage } from "../lib/utils";
+import { WebsiteImport } from "./WebsiteImport";
 
 export const sagApi = "/api/v1/admin/sag2";
 const sourceKey = ["admin", "sag2", "sources"];
 
 export interface SagSource {
   id: string;
-  kind: "file" | "text" | "document";
+  kind: "file" | "text" | "document" | "web";
   title: string;
   url: string | null;
   document_id: string | null;
@@ -86,6 +87,8 @@ export function AssistantSources({ initialTab, sources, askSource }: LibraryProp
   const [search, setSearch] = useState("");
   const [type, setType] = useState("");
   const [page, setPage] = useState(1);
+  const [reading, setReading] = useState<string | null>(null);
+  const selected = sources.find(source => source.id === reading && source.available);
   const pageSize = 12;
   const site = useQuery({
     queryKey: ["admin", "documents", "sag2", page, type, search],
@@ -103,7 +106,8 @@ export function AssistantSources({ initialTab, sources, askSource }: LibraryProp
     onSuccess: () => client.invalidateQueries({ queryKey: sourceKey }),
   });
   const indexed = new Map(sources.filter(s => s.document_id).map(s => [s.document_id, s]));
-  const matches = sources.filter(s => s.title.toLowerCase().includes(search.trim().toLowerCase()));
+  const needle = search.trim().toLowerCase();
+  const matches = sources.filter(s => [s.title, s.url].some(value => value?.toLowerCase().includes(needle)));
   const visiblePage = Math.min(page, Math.max(1, Math.ceil(matches.length / pageSize)));
   const offset = (visiblePage - 1) * pageSize;
 
@@ -133,7 +137,7 @@ export function AssistantSources({ initialTab, sources, askSource }: LibraryProp
           <input
             type="search" aria-label="搜索资料" value={search}
             onChange={e => { setSearch(e.target.value); setPage(1); }}
-            placeholder={tab === "site" ? "搜索已发布的教程、问题和笔记" : "搜索资料标题"}
+            placeholder={tab === "site" ? "搜索已发布的教程、问题和笔记" : "搜索资料标题或网址"}
           />
         </label>
         {tab === "site" && (
@@ -188,10 +192,11 @@ export function AssistantSources({ initialTab, sources, askSource }: LibraryProp
         <>
           {!matches.length && (
             <EmptyState title={search ? "未找到匹配的资料" : "知识库还没有资料"}
-              description={!search ? "可添加文件、粘贴正文，或在站内内容中勾选已发布的文章。" : undefined} />
+              description={!search ? "可添加文件、粘贴正文、导入公开网页，或在站内内容中勾选已发布的文章。" : undefined} />
           )}
           {matches.slice(offset, offset + pageSize).map(source => {
-            const kind = source.document_type ? adminDocTypeLabel(source.document_type) : source.kind === "file" ? "文件" : "文本";
+            const kind = source.document_type ? adminDocTypeLabel(source.document_type)
+              : source.kind === "web" ? "网页" : source.kind === "file" ? "文件" : "文本";
             const active = source.enabled && source.available;
             return (
               <div className="sag-row" key={source.id}>
@@ -201,6 +206,11 @@ export function AssistantSources({ initialTab, sources, askSource }: LibraryProp
                   <span>{kind} · {source.chunk_count} 个片段 · {formatDateTime(source.updated_at)}</span>
                 </div>
                 <div className="sag-actions">
+                  {source.available && (
+                    <button type="button" className="sag-action" onClick={() => setReading(source.id)}>
+                      <FileSearch size={14} /> 查看片段
+                    </button>
+                  )}
                   {active && (
                     <button type="button" className="sag-action" onClick={() => askSource(source.id)}>
                       <MessageCircle size={14} /> 提问
@@ -224,8 +234,88 @@ export function AssistantSources({ initialTab, sources, askSource }: LibraryProp
           <Pagination page={visiblePage} total={matches.length} pageSize={pageSize} onChange={setPage} />
         </>
       )}
+      {selected && <SourceChunks key={selected.id} source={selected} close={() => setReading(null)}
+        ask={() => askSource(selected.id)} />}
       {tab === "import" && <SourceImport close={() => switchTab("library")} />}
     </section>
+  );
+}
+
+type Chunk = { ordinal: number; section: string | null; body: string };
+
+function SourceChunks({ source, close, ask }: { source: SagSource; close: () => void; ask: () => void }) {
+  const [search, setSearch] = useState("");
+  const [q, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 8;
+  useEffect(() => {
+    if (search.trim() === q) return;
+    const timer = window.setTimeout(() => {
+      setPage(1);
+      setQuery(search.trim());
+    }, 240);
+    return () => window.clearTimeout(timer);
+  }, [search, q]);
+
+  const chunks = useQuery({
+    queryKey: [...sourceKey, source.id, "chunks", source.updated_at, page, q],
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams({ page: String(page), page_size: String(pageSize), q });
+      return api<{ items: Chunk[]; total: number }>(
+        sagApi + "/sources/" + encodeURIComponent(source.id) + "/chunks?" + params, { signal },
+      );
+    },
+    gcTime: 0,
+  });
+
+  const term = q && new RegExp("(" + q.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&") + ")", "gi");
+  function highlight(text: string | null) {
+    if (!text || !term) return text;
+    return text.split(term).map((part, i) => i % 2 ? <mark key={i}>{part}</mark> : part);
+  }
+
+  return (
+    <Modal open title="查看片段" maxWidth={780} onClose={close}>
+      <div className="sag-chunk-heading">
+        <strong>{source.title}</strong>
+        {source.url && <SourceLink url={source.url} title="打开原文" />}
+      </div>
+      <div className="sag-filters">
+        <label className="sag-search">
+          <Search size={16} />
+          <input type="search" aria-label="搜索资料片段" placeholder="搜索章节、页码或正文"
+            value={search} maxLength={200} onChange={e => setSearch(e.target.value)} />
+        </label>
+        <span className="sag-note" role="status">
+          {q && chunks.data ? `匹配 ${chunks.data.total} / ${source.chunk_count} 个片段` : `共 ${source.chunk_count} 个片段`}
+        </span>
+      </div>
+      <section className="sag-chunks" key={page + "-" + q} aria-label="入库片段" aria-busy={chunks.isFetching} tabIndex={0}>
+        {chunks.isPending ? <LoadingState text="正在读取片段…" /> : chunks.isError ? (
+          <ErrorState message={getErrorMessage(chunks.error, "无法读取片段")} onRetry={() => chunks.refetch()} />
+        ) : !chunks.data.items.length ? (
+          <EmptyState title={q ? "没有找到匹配的片段" : "暂无可查看的片段"}
+            action={q && <button className="btn btn-sm" type="button" onClick={() => setSearch("")}>清除搜索</button>} />
+        ) : chunks.data.items.map(chunk => (
+          <article key={chunk.ordinal}>
+            <h3>
+              <span className="sag-index-status">片段 {chunk.ordinal + 1}</span>
+              {highlight(chunk.section)}
+            </h3>
+            <p>{highlight(chunk.body)}</p>
+          </article>
+        ))}
+      </section>
+      {chunks.data && <Pagination page={page} pageSize={pageSize} total={chunks.data.total} onChange={setPage} />}
+      <div className="modal-footer">
+        <button type="button" className="btn" onClick={close}>关闭</button>
+        {source.enabled ? (
+          <button type="button" className="btn btn-primary" onClick={ask}>
+            <MessageCircle size={15} /> 只问这份资料
+          </button>
+        ) : <span className="sag-note">资料已停用，启用后可提问。</span>}
+      </div>
+    </Modal>
   );
 }
 
@@ -237,7 +327,7 @@ interface IncomingFile {
 
 function SourceImport({ close }: { close: () => void }) {
   const client = useQueryClient();
-  const [kind, setKind] = useState<"file" | "text">("file");
+  const [kind, setKind] = useState<"file" | "text" | "web">("file");
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [content, setContent] = useState("");
@@ -302,67 +392,75 @@ function SourceImport({ close }: { close: () => void }) {
   }
 
   return (
-    <Modal open title="添加资料" onClose={() => { if (!busy) close(); }}>
-      <form onSubmit={submit} className="sag-import">
+    <Modal open title="添加资料" maxWidth={kind === "web" ? 680 : undefined} onClose={() => { if (!busy) close(); }}>
+      <div className="sag-import">
         <div className="sag-segment" role="group" aria-label="导入方式">
           <button type="button" disabled={busy} aria-pressed={kind === "file"} onClick={() => { setKind("file"); setError(""); }}>上传文件</button>
           <button type="button" disabled={busy} aria-pressed={kind === "text"} onClick={() => { setKind("text"); setError(""); }}>粘贴正文</button>
+          <button type="button" disabled={busy} aria-pressed={kind === "web"} onClick={() => { setKind("web"); setError(""); }}>网站</button>
         </div>
-        {kind === "file" && (
-          <>
-            <input ref={input} type="file" hidden multiple accept=".pdf,.md,.markdown,.txt" aria-label="选择资料文件"
-              onChange={event => { stageFiles(event.target.files); event.target.value = ""; }} />
-            <button type="button" disabled={busy} className={`sag-drop ${dragging ? "sag-dragging" : ""}`}
-              onClick={() => input.current?.click()}
-              onDragOver={event => { event.preventDefault(); setDragging(true); }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={event => { event.preventDefault(); setDragging(false); stageFiles(event.dataTransfer.files); }}>
-              <FileUp size={24} />
-              选择文件或拖到这里
-              <span className="sag-note">PDF、Markdown 或 TXT，每份不超过 10 MiB</span>
-            </button>
-            <div aria-live="polite">
-              {files.map((item, i) => (
-                <div className="sag-row" key={i}>
-                  <span className="sag-row-copy">
-                    <strong>{item.file.name}</strong>
-                    <span className={item.status === "failed" ? "sag-error" : ""}>{item.detail}</span>
-                  </span>
-                  {item.status !== "done" && (
-                    <button type="button" aria-label={`移除 ${item.file.name}`} className="sag-icon" disabled={busy}
-                      onClick={() => setFiles(files.filter((_, index) => index !== i))}><X size={14} /></button>
-                  )}
+        {kind === "web" ? (
+          <WebsiteImport apiRoot={sagApi} close={close} setBusy={setBusy}
+            refresh={() => client.invalidateQueries({ queryKey: sourceKey })} />
+        ) : (
+          <form onSubmit={submit}>
+            {kind === "file" && (
+              <>
+                <input ref={input} type="file" hidden multiple accept=".pdf,.md,.markdown,.txt" aria-label="选择资料文件"
+                  onChange={event => { stageFiles(event.target.files); event.target.value = ""; }} />
+                <button type="button" disabled={busy} className={`sag-drop ${dragging ? "sag-dragging" : ""}`}
+                  onClick={() => input.current?.click()}
+                  onDragOver={event => { event.preventDefault(); setDragging(true); }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={event => { event.preventDefault(); setDragging(false); stageFiles(event.dataTransfer.files); }}>
+                  <FileUp size={24} />
+                  选择文件或拖到这里
+                  <span className="sag-note">PDF、Markdown 或 TXT，每份不超过 10 MiB</span>
+                </button>
+                <div aria-live="polite">
+                  {files.map((item, i) => (
+                    <div className="sag-row" key={i}>
+                      <span className="sag-row-copy">
+                        <strong>{item.file.name}</strong>
+                        <span className={item.status === "failed" ? "sag-error" : ""}>{item.detail}</span>
+                      </span>
+                      {item.status !== "done" && (
+                        <button type="button" aria-label={`移除 ${item.file.name}`} className="sag-icon" disabled={busy}
+                          onClick={() => setFiles(files.filter((_, index) => index !== i))}><X size={14} /></button>
+                      )}
+                    </div>
+                  ))}
                 </div>
-              ))}
+              </>
+            )}
+            {single && !finished && (
+              <>
+                <label className="form-group">
+                  <span className="form-label">资料标题{kind === "file" && "（可选）"}</span>
+                  <ExpandableField className="input" disabled={busy} maxLength={200} value={title} onChange={e => setTitle(e.target.value)} required={kind === "text"} />
+                </label>
+                <label className="form-group">
+                  <span className="form-label">来源链接（可选）</span>
+                  <ExpandableField inputMode="url" className="input" disabled={busy} maxLength={2048} value={url} onChange={e => setUrl(e.target.value)} placeholder="https://" />
+                </label>
+              </>
+            )}
+            {kind === "text" && (
+              <label className="form-group">
+                <span className="form-label">正文</span>
+                <ExpandableField className="input" required disabled={busy} rows={7} maxLength={2_000_000} value={content} onChange={e => setContent(e.target.value)} />
+              </label>
+            )}
+            {error && <AlertBanner kind="error" message={error} />}
+            <div className="modal-footer">
+              {!finished && <button type="button" className="btn" disabled={busy} onClick={close}>关闭</button>}
+              <button type="submit" className="btn btn-primary" disabled={busy || !ready}>
+                {finished ? "查看知识库" : busy ? "正在解析…" : "解析并入库"}
+              </button>
             </div>
-          </>
+          </form>
         )}
-        {single && !finished && (
-          <>
-            <label className="form-group">
-              <span className="form-label">资料标题{kind === "file" && "（可选）"}</span>
-              <input className="input" disabled={busy} maxLength={200} value={title} onChange={e => setTitle(e.target.value)} required={kind === "text"} />
-            </label>
-            <label className="form-group">
-              <span className="form-label">来源链接（可选）</span>
-              <input type="url" className="input" disabled={busy} maxLength={2048} value={url} onChange={e => setUrl(e.target.value)} placeholder="https://" />
-            </label>
-          </>
-        )}
-        {kind === "text" && (
-          <label className="form-group">
-            <span className="form-label">正文</span>
-            <textarea className="input" required disabled={busy} rows={7} maxLength={2_000_000} value={content} onChange={e => setContent(e.target.value)} />
-          </label>
-        )}
-        {error && <AlertBanner kind="error" message={error} />}
-        <div className="modal-footer">
-          {!finished && <button type="button" className="btn" disabled={busy} onClick={close}>关闭</button>}
-          <button type="submit" className="btn btn-primary" disabled={busy || !ready}>
-            {finished ? "查看知识库" : busy ? "正在解析…" : "解析并入库"}
-          </button>
-        </div>
-      </form>
+      </div>
     </Modal>
   );
 }

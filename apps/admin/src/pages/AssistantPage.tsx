@@ -14,6 +14,8 @@ import "./assistant.css";
 
 const providerNames = { local: "本地检索", deepseek: "DeepSeek", openai: "OpenAI" };
 type Provider = keyof typeof providerNames;
+const modes = { hybrid: "资料 + 模型", strict: "仅据资料", model: "纯模型" };
+type Mode = keyof typeof modes;
 interface ModelOption {
   id: Provider;
   model: string;
@@ -33,21 +35,30 @@ interface Answer {
   model: string;
   warning: string | null;
   citations: Citation[];
+  requested_provider?: Provider;
+  model_status?: "local" | "answered" | "no_evidence" | "unconfigured" | "unavailable" | "invalid_response";
+  elapsed_ms?: number;
+  total_tokens?: number;
+  retrieved_count?: number;
 }
 interface Turn extends Answer {
   question: string;
+  scope?: string;
+  mode?: Mode;
 }
 interface Thread {
   id: string;
   updated: string;
   turns: Turn[];
+  scope?: string;
+  mode?: Mode;
 }
 
 function readThreads(prefix: string): Thread[] {
   const items: Thread[] = [];
   try {
     for (const key of Object.keys(localStorage)) {
-      if (!key.startsWith(prefix)) continue;
+      if (!key.startsWith(prefix) || key === prefix + "provider") continue;
       const thread = JSON.parse(localStorage.getItem(key) || "null");
       if (thread?.id && Array.isArray(thread.turns) && thread.turns.length) items.push(thread);
     }
@@ -57,16 +68,49 @@ function readThreads(prefix: string): Thread[] {
   return items.sort((a, b) => b.updated.localeCompare(a.updated));
 }
 
-function Reply({ turn }: { turn: Turn }) {
+function citationUrl(c: Citation) {
+  const page = c.section?.match(/第\s*(\d+)\s*页/);
+  return page && c.url && /\.pdf([?#]|$)/i.test(c.url) ? c.url.split("#")[0] + "#page=" + page[1] : c.url;
+}
+
+function Reply({ turn, retry }: { turn: Turn; retry?: () => void }) {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
+  const references = useRef<HTMLDetailsElement>(null);
+  const cloud = turn.provider !== "local";
+  const fallback = !cloud && turn.requested_provider && turn.requested_provider !== "local";
   const html = useMemo(() => {
     // Do not let generated Markdown initiate remote media requests.
     const template = document.createElement("template");
     template.innerHTML = renderMarkdown(turn.answer);
     for (const image of template.content.querySelectorAll("img")) image.replaceWith(image.alt);
+    const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
+    const nodes: Node[] = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (const node of nodes) {
+      if (node.parentElement?.closest("a,code,pre")) continue;
+      const value = node.textContent ?? "";
+      const fragment = document.createDocumentFragment();
+      let last = 0;
+      for (const match of value.matchAll(/\[(\d+)\]/g)) {
+        const citation = turn.citations.find(item => item.number === Number(match[1]));
+        if (!citation) continue;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.title = citation.title;
+        button.dataset.cite = match[1];
+        button.setAttribute("aria-label", "查看出处 " + match[1] + " " + citation.title);
+        button.textContent = match[1];
+        fragment.append(value.slice(last, match.index), button);
+        last = match.index + match[0].length;
+      }
+      if (last) {
+        fragment.append(value.slice(last));
+        node.parentNode?.replaceChild(fragment, node);
+      }
+    }
     return template.innerHTML;
-  }, [turn.answer]);
+  }, [turn]);
   useEffect(() => {
     if (!copied) return;
     const timer = window.setTimeout(() => setCopied(false), 1800);
@@ -74,7 +118,7 @@ function Reply({ turn }: { turn: Turn }) {
   }, [copied]);
 
   async function copy() {
-    const references = turn.citations.map(c => `[${c.number}] ${c.title} ${c.url || ""}`.trim());
+    const references = turn.citations.map(c => `[${c.number}] ${c.title} ${c.section || ""} ${citationUrl(c) || ""}`.trim());
     try {
       await navigator.clipboard.writeText([turn.answer, references.join("\n")].filter(Boolean).join("\n\n"));
       setCopied(true);
@@ -87,23 +131,34 @@ function Reply({ turn }: { turn: Turn }) {
   return (
     <article className="sag-reply">
       <div className="sag-byline">
-        <span className="sag-indicator" />{providerNames[turn.provider]}{turn.provider !== "local" && ` · ${turn.model}`}
+        <span className="sag-indicator" />{fallback && !turn.citations.length ? "未生成回答" : providerNames[turn.provider]}{cloud && ` · ${turn.model}`}
+        {cloud && <span className="sag-origin">{turn.citations.length ? "有资料引用" : "无资料引用"}</span>}
+        {turn.elapsed_ms != null && <span>{(turn.elapsed_ms / 1000).toFixed(1)} 秒</span>}
+        {!!turn.total_tokens && <span>{turn.total_tokens.toLocaleString()} tokens</span>}
         <button type="button" className="sag-icon" onClick={copy} title="复制回答与来源" aria-label="复制回答与来源">
           {copied ? <Check size={14} /> : <Copy size={14} />}
         </button>
         {copyError && <span role="alert">复制失败，请手动选择文本</span>}
       </div>
-      <div className="prose" dangerouslySetInnerHTML={{ __html: html }} />
-      {turn.warning && <p className="sag-note">{turn.warning}</p>}
+      {turn.warning && <div className="sag-warning" role="status">
+        {fallback && <strong>{providerNames[turn.requested_provider!]} · </strong>}
+        {turn.warning} {retry && <button type="button" onClick={retry}>重新提问</button>}
+      </div>}
+      <div className="prose" onClick={e => {
+        const number = (e.target as HTMLElement).dataset.cite;
+        const panel = references.current;
+        if (!panel || !number || !/^\d+$/.test(number)) return;
+        panel.open = true;
+        const block = panel.querySelector<HTMLElement>(`[data-number="${number}"]`);
+        block?.focus({ preventScroll: true });
+        block?.scrollIntoView({ block: "nearest" });
+      }} dangerouslySetInnerHTML={{ __html: html }} />
       {!!turn.citations.length && (
-        <details className="sag-citations" onToggle={event => {
-          const panel = event.currentTarget;
-          if (panel.open) panel.scrollIntoView({ block: "nearest" });
-        }}>
+        <details className="sag-citations" ref={references}>
           <summary><BookOpen size={15} /> 参考片段 · {turn.citations.length} <ChevronDown size={14} /></summary>
           {turn.citations.map(c => (
-            <div key={c.number}>
-              <strong>[{c.number}] <SourceLink url={c.url} title={c.title} /></strong>
+            <div key={c.number} tabIndex={-1} data-number={c.number}>
+              <strong>[{c.number}] <SourceLink url={citationUrl(c)} title={c.title} /></strong>
               {c.section && <span className="sag-note"> · {c.section}</span>}
               <p>{c.excerpt}</p>
             </div>
@@ -138,7 +193,16 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
   });
   const [library, setLibrary] = useState<LibraryTab | null>(null);
   const [modal, setModal] = useState<"history" | "models" | null>(null);
-  const [provider, setProvider] = useState<Provider>("local");
+  const preferenceKey = historyPrefix + "provider";
+  const [preferred, setPreferred] = useState<Provider | null>(() => {
+    try {
+      const saved = localStorage.getItem(preferenceKey);
+      return saved && Object.hasOwn(providerNames, saved) ? saved as Provider : null;
+    } catch { return null; }
+  });
+  const provider = preferred ?? settings.data?.providers.find(p => p.configured && p.id !== "local")?.id ?? "local";
+  const [mode, setMode] = useState<Mode>("hybrid");
+  const effectiveMode = provider === "local" ? "strict" : mode;
   const [scope, setScope] = useState("");
   const [question, setQuestion] = useState("");
   const [sending, setSending] = useState("");
@@ -152,10 +216,10 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
   const previousTop = useRef<number | undefined>(undefined);
   const enabled = sources.data?.filter(item => item.enabled && item.available) ?? [];
   const scoped = enabled.find(item => item.id === scope);
-  const invalidScope = !!scope && !scoped;
+  const invalidScope = effectiveMode !== "model" && !!scope && !scoped;
   const availableModel = settings.data?.providers.some(p => p.id === provider && p.configured);
   const active = !!thread || !!sending;
-  const ready = enabled.length > 0 && !invalidScope && availableModel;
+  const ready = (enabled.length > 0 || effectiveMode !== "strict") && !invalidScope && availableModel;
   const introduction = enabled.length
     ? `从 ${enabled.length} 份资料中查找答案和原文出处`
     : "可导入文件、粘贴文本，或选用站内已发布的内容。";
@@ -173,14 +237,19 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
       box.animate([{ translate: `0 ${delta}px` }, { translate: "0 0" }], { duration: 350, easing: "cubic-bezier(.2,.8,.2,1)" });
     }
     previousTop.current = undefined;
-    if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
+    const log = transcript.current;
+    const latest = log?.querySelector<HTMLElement>(".sag-turn:last-child");
+    if (log && latest) {
+      log.scrollTop += latest.getBoundingClientRect().top - log.getBoundingClientRect().top - 18;
+    }
   }, [thread, sending, library]);
 
   function openThread(next: Thread | null) {
     setModal(null);
     setThread(next);
     setQuestion("");
-    setScope("");
+    setScope(next?.scope ?? "");
+    if (next?.mode) setMode(next.mode);
     setError("");
     field.current?.focus();
   }
@@ -207,20 +276,32 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
     setQuestion("");
     setError("");
     const turns = thread?.turns ?? [];
-    const history = turns.slice(-6).flatMap(t => [
-      { role: "user", content: t.question },
-      { role: "assistant", content: t.answer.slice(0, 12000) },
-    ]);
+    const history = turns.slice(-4).flatMap(t => {
+      if ((t.scope ?? "") !== scope || (t.mode && t.mode !== effectiveMode)
+        || (provider !== "local" && (t.requested_provider ?? t.provider) !== provider)) return [];
+      const previous = [{ role: "user", content: t.question }];
+      if (t.provider === provider && provider !== "local") {
+        previous.push({ role: "assistant", content: t.answer.slice(0, 1200) });
+      }
+      return previous;
+    });
+    const lastTurn = turns.at(-1);
+    const previous = lastTurn && (lastTurn.scope ?? "") === scope && lastTurn.mode === effectiveMode
+      ? lastTurn.citations : [];
     try {
       const reply = await api<Answer>(sagApi + "/chat", {
         method: "POST",
         signal: request.signal,
         body: JSON.stringify({
-          question: prompt, provider, history, source_ids: scope ? [scope] : undefined, web_search: false,
+          question: prompt, provider, mode: effectiveMode, history,
+          source_ids: effectiveMode !== "model" && scope ? [scope] : undefined,
+          prior_source_ids: [...new Set(previous.map(c => c.source_id))].slice(0, 12),
+          web_search: false,
         }),
       });
       const next: Thread = {
-        id: thread?.id ?? safeUuid(), updated: new Date().toISOString(), turns: [...turns, { question: prompt, ...reply }],
+        id: thread?.id ?? safeUuid(), updated: new Date().toISOString(), scope, mode,
+        turns: [...turns, { question: prompt, scope, mode: effectiveMode, ...reply }],
       };
       setThread(next);
       try {
@@ -261,6 +342,9 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
       ) : library ? (
         <AssistantSources initialTab={library} sources={sources.data} askSource={id => {
           setScope(id);
+          if (mode === "model") setMode("hybrid");
+          setThread(null);
+          setQuestion("");
           setLibrary(null);
         }} />
       ) : (
@@ -271,21 +355,33 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
                 {thread?.turns.map((turn, index) => (
                   <div key={thread.id + index} className="sag-turn">
                     <div className="sag-question">{turn.question}</div>
-                    <Reply turn={turn} />
+                    <Reply turn={turn} retry={!sending && !question && index === thread.turns.length - 1
+                      ? () => { setQuestion(turn.question); field.current?.focus(); } : undefined} />
                   </div>
                 ))}
                 {sending && (
                   <div className="sag-turn">
                     <div className="sag-question">{sending}</div>
-                    <p className="sag-wait"><span className="sag-indicator" />正在检索资料…</p>
+                    <p className="sag-wait"><span className="sag-indicator" />
+                      {provider === "local" ? "正在检索资料…" : effectiveMode === "model"
+                        ? `正在请求 ${providerNames[provider]}…` : `正在检索资料并请求 ${providerNames[provider]}…`}
+                    </p>
                   </div>
                 )}
               </div>
             ) : (
               <div className="sag-welcome">
                 <Signal />
-                <h2>{enabled.length ? "想查阅什么？" : "先为助手添加资料"}</h2>
-                <p title={scoped?.title}>{scoped ? `当前检索范围 · ${scoped.title}` : introduction}</p>
+                <h2>{enabled.length || effectiveMode !== "strict" ? "想了解什么？" : "先为助手添加资料"}</h2>
+                <p title={scoped?.title}>{effectiveMode === "model" ? "直接向模型提问，不检索知识库" :
+                  scoped ? `当前检索范围 · ${scoped.title}` : introduction}</p>
+                {enabled.length > 0 && effectiveMode !== "model" && <div className="sag-prompts">
+                  {(scoped ? ["这份资料主要讲了什么？", "请梳理重点和学习顺序"] :
+                    ["从零开始学无人机要准备什么？", "PX4 仿真有哪些入门资料？"]).map(example =>
+                    <button className="btn" type="button" key={example} onClick={() => {
+                      setQuestion(example); field.current?.focus();
+                    }}>{example}</button>)}
+                </div>}
               </div>
             )}
           </div>
@@ -307,7 +403,7 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
               <div className="sag-bar">
                 <button type="button" className="sag-icon" aria-label="添加资料" title="添加资料" disabled={!!sending}
                   onClick={() => setLibrary("import")}><Paperclip size={17} /></button>
-                <label className="sag-scope" title={scoped?.title || "检索范围"}>
+                {effectiveMode !== "model" && <label className="sag-scope" title={scoped?.title || "检索范围"}>
                   <Database size={14} />
                   <select aria-label="检索范围" value={scope} disabled={!!sending} onChange={e => setScope(e.target.value)}>
                     <option value="">全部资料</option>
@@ -315,7 +411,11 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
                     {enabled.map(s => <option value={s.id} key={s.id}>{s.title}</option>)}
                   </select>
                   <ChevronDown size={13} />
-                </label>
+                </label>}
+                {provider !== "local" && <select className="sag-mode" value={mode} aria-label="回答方式" disabled={!!sending}
+                  onChange={e => setMode(e.target.value as Mode)}>
+                  {Object.entries(modes).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                </select>}
                 <button type="button" className="sag-action sag-model" disabled={!!sending || !settings.data} onClick={() => setModal("models")}
                   aria-label="模型设置">{providerNames[provider]} <ChevronDown size={14} /></button>
                 {sending ? (
@@ -325,6 +425,10 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
                 )}
               </div>
             </form>
+            {provider !== "local" && <p className="sag-disclosure">
+              {effectiveMode === "model" ? "本轮与近期对话" : "本轮与近期对话、命中的资料片段"}会发送给 {providerNames[provider]}。
+              {mode === "hybrid" && "模型补充会单独标注。"}
+            </p>}
             {!enabled.length && (
               <div className="sag-onboarding">
                 <button type="button" className="sag-action" onClick={() => setLibrary("import")}><Plus size={14} /> 添加资料</button>
@@ -337,7 +441,11 @@ function AssistantWorkspace({ historyPrefix }: { historyPrefix: string }) {
       <Modal open={modal === "models"} onClose={() => setModal(null)} title="模型设置">
         {settings.data?.providers.map(p => (
           <button type="button" key={p.id} className="sag-row sag-choice" aria-pressed={p.id === provider}
-            disabled={!p.configured} onClick={() => { setProvider(p.id); setModal(null); }}>
+            disabled={!p.configured} onClick={() => {
+              setPreferred(p.id);
+              try { localStorage.setItem(preferenceKey, p.id); } catch { /* session only */ }
+              setModal(null);
+            }}>
             <span className="sag-row-copy"><strong>{providerNames[p.id]}</strong>
               <span>{p.id === "local" ? "本机检索并展示原文片段" : p.model}</span>
             </span>

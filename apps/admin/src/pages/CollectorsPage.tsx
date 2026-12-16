@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Play, Save, RefreshCw, Upload } from "lucide-react";
 import { api, apiJson } from "@drone/api-client";
 import {
+  ExpandableField,
   PageHeader,
   AlertBanner,
   LoadingState,
@@ -303,7 +304,7 @@ export function CollectorsPage() {
                   <label className="form-label" htmlFor={`cfg-${c.id}`}>
                     来源配置 (JSON)
                   </label>
-                  <textarea
+                  <ExpandableField
                     id={`cfg-${c.id}`}
                     className="input code-textarea"
                     rows={7}

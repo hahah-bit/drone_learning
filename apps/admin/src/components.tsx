@@ -1,7 +1,62 @@
-import React, { useLayoutEffect, useRef } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
+import TextareaAutosize, { type TextareaAutosizeProps } from "react-textarea-autosize";
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X, RefreshCw } from "lucide-react";
 
 export type Tone = "neutral" | "accent" | "ok" | "warn" | "danger";
+
+// One-row fields wrap visually while retaining the submission rules of a text input.
+export function ExpandableField({
+  rows = 1, className = "input", onChange, onFocus, onBlur, onKeyDown, ...props
+}: Omit<TextareaAutosizeProps, "minRows" | "maxRows">) {
+  const [focused, setFocused] = useState(false);
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const single = rows === 1;
+  useLayoutEffect(() => {
+    const field = fieldRef.current;
+    if (!field || props.inputMode !== "url") return;
+    const url = field.value.trim();
+    const valid = !url || (/^https?:\/\//i.test(url) && URL.canParse(url));
+    field.setCustomValidity(valid ? "" : "请填写完整的 HTTP 或 HTTPS 网址");
+  }, [props.inputMode, props.value]);
+  return (
+    <TextareaAutosize
+      {...props}
+      ref={fieldRef}
+      className={`${className} expanding-field`}
+      rows={rows}
+      minRows={focused ? rows + (single ? 1 : 2) : rows}
+      maxRows={focused ? 16 : rows}
+      aria-multiline={!single}
+      onFocus={event => {
+        setFocused(true);
+        onFocus?.(event);
+      }}
+      onBlur={event => {
+        setFocused(false);
+        if (single) event.currentTarget.scrollTo(0, 0);
+        onBlur?.(event);
+      }}
+      onChange={event => {
+        const field = event.currentTarget;
+        if (single && field.value.includes("\n")) {
+          const caret = field.value.slice(0, field.selectionStart).replace(/\n/g, "").length;
+          field.value = field.value.replace(/\n/g, "");
+          field.setSelectionRange(caret, caret);
+        }
+        onChange?.(event);
+      }}
+      onKeyDown={event => {
+        onKeyDown?.(event);
+        if (!single || event.defaultPrevented || event.key !== "Enter" ||
+          event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        event.preventDefault();
+        const { form } = event.currentTarget;
+        if (!form || props.readOnly) event.currentTarget.blur();
+        else form.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+      }}
+    />
+  );
+}
 
 export function StatusBadge({
   tone = "neutral",

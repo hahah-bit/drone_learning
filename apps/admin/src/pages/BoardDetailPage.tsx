@@ -8,7 +8,7 @@ import {
 import { api, apiJson, ApiError, type TaskItem } from "@drone/api-client";
 import { BOARD_STATUSES, type BoardStatus, boardStatusLabel } from "@drone/ui";
 import { renderMarkdown } from "@drone/content-renderer";
-import { AlertBanner, ErrorState, LoadingState, Modal, PageHeader } from "../components";
+import { ExpandableField, AlertBanner, ErrorState, LoadingState, Modal, PageHeader } from "../components";
 import { type AuthUser } from "../auth";
 import { formatDateTime, getErrorMessage } from "../lib/utils";
 import { BoardMemberPicker, useBoardInbox } from "./BoardInbox";
@@ -101,12 +101,12 @@ function TaskEditor({
       <fieldset className="tb-fields" disabled={busy}>
         <label className="form-group">
           <span className="form-label">任务标题</span>
-          <input id="task-title" className="input" name="title" autoFocus required maxLength={200}
+          <ExpandableField id="task-title" className="input" name="title" autoFocus required maxLength={200}
             placeholder="简明描述任务目标" defaultValue={initial?.title} />
         </label>
         <label className="form-group">
           <span className="form-label">目标与验收标准</span>
-          <textarea id="task-body" className="input" name="body_md" rows={4}
+          <ExpandableField id="task-body" className="input" name="body_md" rows={4}
             defaultValue={initial?.body_md ?? ""} placeholder="可使用 Markdown 记录任务细节和参考链接" />
         </label>
         <div className={initial ? "form-row" : "form-row-3"}>

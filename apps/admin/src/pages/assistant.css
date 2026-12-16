@@ -256,7 +256,8 @@
   transition: transform .2s, box-shadow .2s;
 }
 .sag-search input { flex: 1; min-width: 0; color: var(--text); padding: 0; border: 0; outline: 0; font-size: 14px; }
-.sag-search:focus-within { transform: scale(1.01); box-shadow: var(--shadow-sm); }
+.sag-search input:focus { box-shadow: none; scale: 1; }
+.sag-search:focus-within { transform: scale(1.01); box-shadow: 0 0 0 3px #b3d7353b, var(--shadow-sm); }
 .sag-row { padding: 16px 2px; gap: 14px; border-bottom: 1px solid var(--border-soft); font-size: 14px; }
 .sag-row:last-child { border-bottom: none; }
 .sag-row .sag-row-copy { min-width: 0; flex: 1; display: grid; gap: 5px; justify-content: stretch; text-align: left; }
@@ -318,3 +319,70 @@
   .sag *, .sag *::before { transition: none !important; animation: none !important; }
   .sag-composer:focus-within, .sag-search:focus-within { transform: none; }
 }
+
+.sag-byline { flex-wrap: wrap; row-gap: 4px; margin-bottom: 7px }
+.sag-origin { font-size: 11px; padding: 3px 7px; border-radius: 8px; background: #e8edf0; color: #4a5058 }
+.sag-prompts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px }
+.sag-prompts .btn { font-size: 13px; font-weight: 400; color: #51555d; padding-inline: 12px }
+.sag-disclosure { margin: 10px auto 0; text-align: center; font-size: 12px; color: var(--muted); line-height: 1.5 }
+.sag-warning { border-radius: 10px; margin: 9px 0 14px; padding: 9px 12px; background: #fff3db; color: #714814; font-size: 13px; line-height: 1.6 }
+.sag-warning button { background: transparent; border: none; text-decoration: underline; font-size: inherit }
+.sag .prose [data-cite] {
+  font-size: 11px; line-height: 18px; min-width: 18px; margin-left: 3px; padding-inline: 4px;
+  color: #454d54; background: #e5e9ed; border: 0; border-radius: 6px; vertical-align: 2px;
+}
+.sag .prose [data-cite]:hover, .sag .prose [data-cite]:focus-visible { background: var(--lime); color: #17181b }
+.sag-citations [data-number]:focus { background: #f3f8e6; outline: 2px solid #c0d684; border-radius: 8px; padding: 10px }
+.sag-citations p { white-space: pre-wrap }
+.sag .sag-composer textarea { min-height: 52px; max-height: 65px; transition: min-height .22s, max-height .22s }
+.sag .sag-composer textarea:focus:not([readonly]) { min-height: 82px; max-height: min(240px, 30dvh) }
+.sag-bar .sag-scope { min-width: 0; max-width: 44%; flex-shrink: 1 }
+.sag-bar .sag-mode {
+  min-width: 108px; font-size: 12px; border: 1px solid var(--border-soft); border-radius: 16px;
+  padding: 7px 9px; background: #fff; color: var(--text);
+}
+.sag-bar .sag-model { white-space: nowrap }
+.sag-bar .sag-scope select::picker-icon { display: none }
+@supports (appearance: base-select) {
+  .sag-bar .sag-scope select::picker(select) { width: min(420px, calc(100vw - 48px)) }
+}
+@media (max-width: 660px) {
+  .sag-bar .sag-scope select::picker(select) { width: anchor-size(width) }
+  .sag-bar { flex-wrap: wrap }
+  .sag-bar:has(.sag-mode) .sag-scope { flex: 1 1 calc(100% - 46px); max-width: none; justify-content: flex-start }
+  .sag-bar:has(.sag-mode) .sag-scope + .sag-mode { margin-right: auto }
+  .sag-bar:has(.sag-mode) .sag-scope select { flex: 1 }
+  .sag-bar .sag-model { font-size: 12px; gap: 3px; padding-inline: 4px }
+  .sag-bar .sag-mode { min-width: 98px; padding-inline: 7px }
+  .sag-disclosure { font-size: 11px }
+  .sag-prompts { margin-top: 12px }
+  .sag-prompts .btn { font-size: 12px; padding-block: 6px }
+  .sag-welcome { padding-block: 15px }
+  .sag-welcome h2 { margin-top: 8px }
+}
+@media (max-height: 630px) {
+  .sag-signal, .sag-prompts { display: none }
+  .sag .sag-composer textarea:focus:not([readonly]) { min-height: 60px; max-height: 21dvh }
+}
+
+.sag-chunk-heading {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px 16px;
+  flex-wrap: wrap; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere;
+}
+.sag-chunk-heading a { color: var(--muted); font-size: 13px }
+.sag-chunks {
+  height: clamp(180px, 100dvh - 340px, 520px);
+  overflow: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--border-soft);
+  border-radius: 15px;
+  background: #fff;
+  padding: 0 clamp(12px, 2.2vw, 22px);
+}
+.sag-chunks article { padding: 18px 0; overflow-wrap: anywhere }
+.sag-chunks article + article { border-top: 1px solid var(--border-soft) }
+.sag-chunks h3 { margin: 0 0 9px; font-size: 13px; font-weight: 560; line-height: 1.8 }
+.sag-chunks .sag-index-status { display: inline-block; padding-block: 1px; margin-right: 9px }
+.sag-chunks p { margin: 0; white-space: pre-wrap; font-size: 14px; line-height: 1.8 }
+.sag-chunks mark { background: #e6f595; color: inherit; border-radius: 3px }
+.sag-chunks ~ .modal-footer { flex-wrap: wrap }

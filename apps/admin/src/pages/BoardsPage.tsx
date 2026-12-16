@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Kanban, Pencil, Check, X } from "lucide-react";
 import { api, apiJson } from "@drone/api-client";
 import {
+  ExpandableField,
   PageHeader,
   AlertBanner,
   LoadingState,
@@ -119,8 +120,8 @@ export function BoardsPage() {
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                 {renamingId === board.id ? (
                   <div style={{ display: "flex", gap: 6, flex: 1 }}>
-                    <input
-                      className="input"
+                    <ExpandableField
+                      aria-label="看板名称" className="input"
                       style={{ padding: "5px 8px" }}
                       value={renameValue}
                       onChange={(e) => setRenameValue(e.target.value)}
@@ -196,7 +197,7 @@ export function BoardsPage() {
             <label className="form-label" htmlFor="board-name">
               看板名称 *
             </label>
-            <input
+            <ExpandableField
               id="board-name"
               className="input"
               maxLength={150}

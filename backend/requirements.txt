@@ -3,6 +3,7 @@ argon2-cffi==25.1.0
 beautifulsoup4==4.15.0
 fastapi==0.168.0
 httpx==0.29.0
+protego==0.7.0
 psycopg[binary]==3.3.10
 pydantic==2.14.4
 pypdf==7.4.0

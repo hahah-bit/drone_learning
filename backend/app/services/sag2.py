@@ -162,6 +162,24 @@ def add_text_source(
     return source
 
 
+def upsert_web_source(db: Session, *, title: str, url: str, content: str, actor_id: str) -> SagSource:
+    # The canonical URL is stable across edits. Never reactivate a source just because it was refreshed.
+    fingerprint = hashlib.sha256(("web:" + url).encode()).hexdigest()
+    revision = hashlib.sha256(content.encode()).hexdigest()[:36]
+    db.execute(
+        _insert_source(db)
+        .values(kind="web", title=title, url=url, fingerprint=fingerprint)
+        .on_conflict_do_nothing(index_elements=["fingerprint"])
+    )
+    source = db.scalars(select(SagSource).where(SagSource.fingerprint == fingerprint).with_for_update()).one()
+    if source.revision_id != revision:
+        source.title = title
+        source.revision_id = revision
+        _index_content(db, source, content)
+        record_audit(db, actor_id=actor_id, action="sag2.web", object_type="sag_source", object_id=source.id)
+    return source
+
+
 def _index_document(db: Session, source: SagSource, doc: Document, revision: DocumentRevision) -> None:
     if source.revision_id == revision.id:
         return

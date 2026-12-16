@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Save, KeyRound } from "lucide-react";
 import { api, apiJson, setCsrfToken } from "@drone/api-client";
-import { PageHeader, AlertBanner, LoadingState, ErrorState } from "../components";
+import { ExpandableField, PageHeader, AlertBanner, LoadingState, ErrorState } from "../components";
 import { formatDateTime, getErrorMessage } from "../lib/utils";
 import { useAuth } from "../auth";
 
@@ -151,7 +151,7 @@ export function SettingsPage() {
                 <label className="form-label" htmlFor="site-name">
                   网站名称 *
                 </label>
-                <input
+                <ExpandableField
                   id="site-name"
                   className="input"
                   maxLength={150}
@@ -166,7 +166,7 @@ export function SettingsPage() {
                 <label className="form-label" htmlFor="site-desc">
                   网站说明
                 </label>
-                <textarea
+                <ExpandableField
                   id="site-desc"
                   className="input"
                   rows={4}

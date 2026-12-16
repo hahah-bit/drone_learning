@@ -222,7 +222,7 @@
 .tb-fields .form-group { margin: 0; gap: 9px }
 .tb-fields .form-label { font-size: 14px; font-weight: 540 }
 .tb-fields .input { min-width: 0; min-height: 44px; background: #fff; line-height: 1.5 }
-.tb-fields textarea.input { min-height: clamp(108px, 15vh, 170px); resize: vertical }
+.tb-fields #task-body { min-height: clamp(108px, 15vh, 170px) }
 .tb-fields .modal-footer {
   border-top: 1px solid var(--border-soft);
   margin-top: 4px;
@@ -303,7 +303,7 @@
 @media (max-width: 640px) and (max-height: 710px) {
   .tb-board .modal-header { margin-bottom: 12px }
   .tb-fields { gap: 13px }
-  .tb-fields textarea.input { min-height: 90px; height: 90px }
+  .tb-fields #task-body { min-height: 90px }
   .tb-fields .modal-footer { padding-top: 12px; gap: 12px }
 }
 @media (max-width: 360px) {

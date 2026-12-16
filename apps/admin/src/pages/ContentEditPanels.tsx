@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { RefreshCw, RotateCcw, Copy, ImagePlus, FileCode, MessageSquarePlus } from "lucide-react";
-import { AlertBanner, EmptyState, ErrorState, LoadingState, Modal, StatusBadge } from "../components";
+import { ExpandableField, AlertBanner, EmptyState, ErrorState, LoadingState, Modal, StatusBadge } from "../components";
 import { LocalDraftPayload, LocalDraftRecord } from "../lib/draftDb";
 import { formatDateTime, getErrorMessage } from "../lib/utils";
 
@@ -71,7 +71,7 @@ export function IssueAnswerDialog({
           {fileError && <AlertBanner kind="error" message={fileError} />}
           <div className="form-group">
             <label className="form-label" htmlFor="issue-answer">解决回答（Markdown）</label>
-            <textarea
+            <ExpandableField
               id="issue-answer"
               className="input"
               rows={7}
@@ -119,7 +119,7 @@ export function DocumentMetaForm({
           <label className="form-label" htmlFor="doc-title">
             标题 *
           </label>
-          <input
+          <ExpandableField
             id="doc-title"
             className="input"
             maxLength={150}
@@ -133,11 +133,11 @@ export function DocumentMetaForm({
           <label className="form-label" htmlFor="doc-slug">
             Slug {!canEditSlug && <span className="muted">(首次发布后锁定)</span>}
           </label>
-          <input
+          <ExpandableField
             id="doc-slug"
             className="input"
             value={form.slug}
-            disabled={!canEditSlug}
+            readOnly={!canEditSlug}
             onChange={(e) => onFieldChange("slug", e.target.value)}
             placeholder="小写字母、数字和连字符"
           />
@@ -169,7 +169,7 @@ export function DocumentMetaForm({
           <label className="form-label" htmlFor="doc-summary">
             摘要（最多 500 字）
           </label>
-          <input
+          <ExpandableField
             id="doc-summary"
             className="input"
             maxLength={500}
@@ -183,7 +183,7 @@ export function DocumentMetaForm({
           <label className="form-label" htmlFor="doc-tags">
             标签（逗号分隔，最多 10 个）
           </label>
-          <input
+          <ExpandableField
             id="doc-tags"
             className="input"
             value={form.tagsText}
@@ -198,7 +198,7 @@ export function DocumentMetaForm({
           <label className="form-label" htmlFor="doc-env">
             适用环境（可选）
           </label>
-          <input
+          <ExpandableField
             id="doc-env"
             className="input"
             value={form.environment || ""}
@@ -229,7 +229,7 @@ export function DocumentMetaForm({
             <label className="form-label" htmlFor="doc-cover">
               封面 Asset UUID（可选）
             </label>
-            <input
+            <ExpandableField
               id="doc-cover"
               className="input"
               value={form.cover_asset_id || ""}

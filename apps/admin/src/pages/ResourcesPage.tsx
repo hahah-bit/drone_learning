@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, ExternalLink, Eye, EyeOff, Pencil, Star } from "lucide-react";
 import { api, apiJson } from "@drone/api-client";
 import {
+  ExpandableField,
   PageHeader,
   AlertBanner,
   LoadingState,
@@ -378,7 +379,7 @@ export function ResourcesPage() {
               <label className="form-label" htmlFor="res-admin-title">
                 人工标题覆盖（留空则使用来源原标题）
               </label>
-              <input
+              <ExpandableField
                 id="res-admin-title"
                 className="input"
                 maxLength={500}
@@ -393,7 +394,7 @@ export function ResourcesPage() {
               <label className="form-label" htmlFor="res-admin-desc">
                 人工简介覆盖（留空则使用来源原简介）
               </label>
-              <textarea
+              <ExpandableField
                 id="res-admin-desc"
                 className="input"
                 rows={4}

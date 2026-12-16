@@ -1,0 +1,223 @@
+.asm {
+  container: assembly / inline-size;
+  --asm-gap: clamp(13px, 1.2vw, 22px);
+  --asm-pad: clamp(15px, 1.2vw, 24px);
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text);
+}
+.asm :is(h1,h2,h3,p,dl,dd,fieldset), .asm-picker h2 { margin: 0 }
+.asm fieldset { min-width: 0; padding: 0; border: none }
+.asm h1 { font-size: clamp(23px,2vw,31px); font-weight: 590; letter-spacing: -.035em }
+.asm h2, .asm-picker h2 { font-size: 16px; font-weight: 610; line-height: 1.45; overflow-wrap: anywhere }
+.asm strong { font-weight: 600 }
+.asm small, .asm-picker small { color: var(--muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere }
+.asm button:disabled { opacity: .48 }
+.asm-row, .asm-actions, .asm-title, .asm-bar, .asm h2, .asm-link, .asm-book-link, .asm-picker footer {
+  display: flex; align-items: center; gap: 9px; min-width: 0;
+}
+.asm-row > :first-child { margin-right: auto; min-width: 0 }
+.asm-row > button, .asm-row > a { flex-shrink: 0 }
+.asm-bar { justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 22px }
+.asm-title { gap: 16px; flex-wrap: wrap }
+.asm-title small, .asm-model, .asm-context { display: flex; align-items: center; gap: 6px }
+.asm-title small::before, .asm-context::before, .asm-model::before {
+  content: ""; flex: none; width: 6px; height: 6px; background: var(--lime); border: 1px solid #8fa938; border-radius: 50%;
+}
+.asm-actions { flex-wrap: wrap; justify-content: flex-end }
+.asm-actions .input { width: 205px; max-width: 100% }
+.asm-actions .btn, .asm-actions .input { min-height: 39px; font-size: 13px }
+.asm-actions .btn { white-space: nowrap }
+.asm > .alert { margin: 0 0 16px }
+.asm-grid {
+  display: grid; grid-template-columns: clamp(230px,21cqw,290px) minmax(0,1fr) clamp(280px,24cqw,360px);
+  grid-template-areas: "inventory main chat"; gap: var(--asm-gap); align-items: start;
+}
+.asm .asm-card {
+  min-width: 0; border: 1px solid #fff; border-radius: 21px; box-shadow: var(--shadow);
+  padding: var(--asm-pad); background: var(--surface); overflow-wrap: anywhere;
+}
+.asm-icon, .asm-link, .asm-qty button, .asm-expand, .asm-switch button, .asm-prompts button, .asm-parts button {
+  display: inline-flex; justify-content: center; align-items: center; gap: 5px; padding: 0;
+  border-radius: 10px; border: 0; color: var(--muted); background: transparent; font-size: 13px;
+}
+.asm-icon { width: 30px; height: 30px; flex: none }
+.asm-icon:hover:not(:disabled), .asm-qty button:hover:not(:disabled) { color: var(--text); background: #e6e8ec }
+.asm-link:hover:not(:disabled), .asm-book-link:hover, .asm .asm-row > a:not(.btn):hover { color: #4f651c; text-decoration: underline }
+.asm-inventory { grid-area: inventory; display: grid; gap: 16px }
+.asm-inventory h2 span {
+  display: inline-block; padding: 1px 8px; border-radius: 12px; font-size: 12px; font-weight: 600;
+  color: #364812; background: var(--accent-soft);
+}
+.asm-list { display: grid; gap: 10px; min-width: 0 }
+.asm-list:empty { display: none }
+.asm-line {
+  padding: 13px; border-radius: 15px; background: #eeeff285; border: 1px solid #2226310a;
+  min-width: 0; transition: background .2s,box-shadow .2s;
+}
+.asm-line[data-selected=true] {
+  border-color: #24293333; background: #fff;
+  box-shadow: var(--shadow-sm), inset 3px 0 #b2db40;
+}
+.asm-select {
+  display: flex; align-items: center; gap: 10px; width: 100%; background: none;
+  border: none; padding: 0; text-align: left; overflow-wrap: anywhere;
+}
+.asm-select strong { display: block; font-size: 14px; margin-bottom: 2px }
+.asm-module-icon, .asm-glyph {
+  flex: none; width: 35px; height: 35px; display: grid; place-items: center;
+  border-radius: 11px; color: #484c56; background: #fff; box-shadow: var(--shadow-sm);
+}
+.asm-line[data-selected=true] .asm-module-icon, .asm-glyph {
+  background: linear-gradient(140deg,#474a4f,#202124); color: var(--lime);
+}
+.asm-line > .asm-row { margin-top: 11px; gap: 5px }
+.asm-line .asm-link { font-size: 12px }
+.asm-line .asm-icon { width: 22px }
+.asm-qty {
+  display: flex; align-items: center; background: #fff; border: 1px solid var(--border-soft); border-radius: 10px;
+  text-align: center; font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.asm-qty button { width: 24px; height: 26px }
+.asm-qty b { min-width: 18px; font-weight: 500 }
+.asm-add { background: #ffffff60; border: 1px dashed #676f7d62; font-size: 13px; padding: 10px 6px }
+.asm-weight { border-bottom: 1px solid var(--border-soft); padding-bottom: 14px }
+.asm-weight strong { font-size: 20px; font-variant-numeric: tabular-nums; letter-spacing: -.035em }
+.asm-inventory label, .asm-offsets label { display: grid; font-size: 13px; gap: 7px; min-width: 0 }
+.asm-inventory textarea.input { font-size: 13px; padding: 10px; line-height: 1.6 }
+.asm-book-link { font-size: 13px; justify-content: center; color: var(--muted) }
+.asm-center { grid-area: main; display: grid; gap: var(--asm-gap) }
+.asm-swap, .asm-stage, .asm-advisor { scroll-margin-top: 94px }
+.asm-mobile-link { display: none; font-size: 12px }
+.asm .asm-stage { padding: 13px; min-width: 0 }
+.asm-stage header { padding: 3px 6px 14px; flex-wrap: wrap }
+.asm-stage footer { padding: 12px 6px 1px; flex-wrap: wrap; gap: 6px }
+.asm-stage footer small { font-size: 12px }
+.asm-canvas { border-radius: 14px; height: clamp(380px,49dvh,660px) }
+.asm-switch { background: #e9ebee; padding: 4px; border-radius: 13px; display: inline-flex; gap: 4px; box-shadow: inset 0 1px 3px #14191f0b }
+.asm-switch button, .asm-expand { min-height: 30px; padding: 4px 11px; transition: background .2s; font-size: 13px }
+.asm-switch button[aria-pressed=true] { background: #fff; box-shadow: var(--shadow-sm); color: #212329 }
+.asm-expand { border: 1px solid var(--border-soft); border-radius: 12px; min-height: 36px }
+.asm-expand[aria-pressed=true], .asm-parts button[aria-pressed=true] { background: #2a2d30; color: var(--lime) }
+.asm-expand:hover, .asm-switch button:hover { color: #4e6c07; background: #edf6cf }
+.asm-empty {
+  height: 100%; border-radius: inherit; display: flex; flex-direction: column; gap: 14px;
+  align-items: center; justify-content: center; text-align: center; padding: 20px;
+  background: radial-gradient(#a8b2bf44 1px,transparent 1px) center/16px 16px, #f0f2f5;
+}
+.asm-empty strong { font-size: 19px }
+.asm .asm-details, .asm .asm-swap { display: grid; gap: 16px; padding: clamp(17px,1.55vw,26px) }
+.asm-details header { flex-wrap: wrap }
+.asm-details header > div { flex: 1 1 145px }
+.asm-details header small { display: block; margin-top: 4px }
+.asm-details dl { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; padding: 16px 0; border-block: 1px solid var(--border-soft) }
+.asm-details dt, .asm-offsets label { color: var(--muted); font-size: 12px }
+.asm-details dd { margin-top: 4px; font-size: 13px; font-weight: 550 }
+.asm-details .asm-row > a:not(.btn), .asm-swap a { font-size: 13px; color: var(--muted) }
+.asm-details .asm-row > a svg, .asm-swap a svg { vertical-align: middle }
+.asm-offsets { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px }
+.asm-offsets .input { padding: 9px; font-size: 14px; color: var(--text) }
+.asm-parts { display: grid; gap: 12px; border-bottom: 1px solid var(--border-soft); padding-bottom: 18px }
+.asm-parts > div:nth-child(2), .asm-part { display: flex; flex-wrap: wrap; gap: 7px }
+.asm-parts button, .asm-prompts button { font-size: 12px; background: #eaedf1; padding: 6px 10px; line-height: 1.5; color: #424651 }
+.asm-parts button:hover, .asm-prompts button:hover { background: var(--accent-soft); color: #2d351c }
+.asm-part { font-size: 13px; flex-wrap: wrap; gap: 8px 20px; padding: 11px 14px; border-radius: 12px; background: #ecf4d6 }
+.asm-part span { color: #424934 }
+.asm-checks > div {
+  display: grid; grid-template-columns: 16px minmax(76px,22%) 1fr; gap: 7px;
+  font-size: 13px; border-top: 1px solid var(--border-soft); padding: 10px 0;
+}
+.asm-checks svg { margin-top: 3px }
+.asm-checks small, .asm-results small { display: block }
+.asm-match { color: var(--ok) }
+.asm-conflict { color: var(--danger) }
+.asm-unknown, .asm-warning { color: var(--warn) }
+.asm .asm-advisor {
+  grid-area: chat; position: sticky; top: 96px; display: flex; flex-direction: column; gap: 14px;
+  height: clamp(535px,calc(100dvh - 206px),900px); background: linear-gradient(160deg,#fafbfd,#f2f4f6);
+}
+.asm-advisor header { padding-bottom: 14px; border-bottom: 1px solid var(--border-soft) }
+.asm-advisor header .asm-glyph { width: 31px; height: 31px; margin: 0 }
+.asm-advisor h2 { flex: 1 }
+.asm-chat-log {
+  overflow: auto; flex: 1; min-height: 0; scrollbar-width: thin; scrollbar-color: #ccd1d9 transparent;
+  font-size: 13px; line-height: 1.75; overscroll-behavior: contain; padding-right: 3px;
+}
+.asm-chat-start { padding-top: clamp(10px,4vh,45px) }
+.asm-chat-start h3 { font-size: 17px; font-weight: 600; margin-top: 10px }
+.asm-chat-start p { color: #474c55; margin: 8px 0 12px }
+.asm-chat-log article { margin-bottom: 20px }
+.asm-bubble { margin: 6px 0 16px auto; background: #e7e9ee; padding: 10px 13px; border-radius: 15px 15px 3px 15px; width: fit-content }
+.asm-model { margin-bottom: 5px }
+.asm-answer, .asm-bubble, .asm-source p { white-space: pre-wrap }
+.asm-chat-log details, .asm-chat-log .asm-warning { font-size: 12px; margin-top: 12px }
+.asm-chat-log summary { cursor: pointer; color: var(--muted) }
+.asm-source { padding: 10px; margin-top: 8px; background: #fff; border-radius: 10px }
+.asm-source p { max-height: 155px; overflow: auto; color: var(--muted); margin-top: 5px }
+.asm-prompts { display: flex; flex-wrap: wrap; gap: 6px }
+.asm-prompts button { border-radius: 16px; text-align: left }
+.asm-chat-box {
+  padding: 13px; background: #fff; border-radius: 16px; border: 1px solid #ced2d96b;
+  box-shadow: var(--shadow-sm); transition: box-shadow .2s;
+}
+.asm-chat-box:focus-within { box-shadow: 0 0 0 3px #bbd86968, var(--shadow-sm) }
+.asm .asm-chat-box textarea.input {
+  box-shadow: none; background: transparent; border: 0; outline: 0; scale: 1; margin: 10px 0 4px;
+  padding: 0; line-height: 1.6; font-size: 14px; max-height: min(160px,18dvh);
+}
+.asm-chat-box select.input { width: auto; max-width: 77%; font-size: 12px; min-height: 32px; padding-block: 5px }
+.asm-chat-box .btn { width: 33px; height: 33px; padding: 0 }
+.asm-advisor > small { font-size: 11px }
+.asm-picker {
+  width: min(570px,95vw); padding: 0; color: var(--text); border-radius: 22px;
+  border: 1px solid #fff; background: var(--surface); box-shadow: 0 25px 80px #14151a40;
+}
+.asm-picker::backdrop { background: #181b2354; backdrop-filter: blur(6px) }
+.asm-picker > div { padding: clamp(16px,2vw,26px); display: flex; flex-direction: column; gap: 14px; max-height: 88dvh }
+.asm-picker p { font-size: 13px; margin: 0; color: var(--muted); line-height: 1.6 }
+.asm-picker .asm-switch { align-self: flex-start }
+.asm-find { display: grid; grid-template-columns: 1.6fr 1fr; gap: 9px; min-width: 0 }
+.asm-find label { padding: 9px 12px; display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 11px; border: 1px solid var(--border-soft) }
+.asm-find input { min-width: 0; width: 100%; background: none; outline: none; border: 0; box-shadow: none; scale: 1 }
+.asm-find label:focus-within { outline: 2px solid #b9d56a }
+.asm-find .input { min-width: 0 }
+.asm-results { overflow-y: auto; scrollbar-width: thin }
+.asm-results > div { display: flex; align-items: center; border-top: 1px solid var(--border-soft) }
+.asm-results > div > button {
+  border: 0; background: none; text-align: left; display: grid; grid-template-columns: auto 1fr auto;
+  gap: 13px; align-items: center; flex: 1; padding: 15px 9px; border-radius: 14px; overflow-wrap: anywhere;
+}
+.asm-results button:hover:not(:disabled) { background: #e9f2cd }
+.asm-results button span small:first-of-type { display: inline; padding-left: 6px }
+.asm-picker footer { flex-wrap: wrap; border-top: 1px solid var(--border-soft); padding-top: 14px }
+.asm-picker footer small { margin-right: auto }
+@container assembly (max-width: 1000px) {
+  .asm-grid { grid-template-columns: minmax(0,1fr) 275px; grid-template-areas: "stage chat" "inventory chat" "swap chat" "details chat" }
+  .asm-center { display: contents }
+  .asm-stage { grid-area: stage }
+  .asm-swap { grid-area: swap }
+  .asm-details { grid-area: details }
+  .asm-list { grid-template-columns: repeat(auto-fit,minmax(min(190px,100%),1fr)) }
+}
+@container assembly (max-width: 720px) {
+  .asm-grid { display: flex; flex-direction: column; align-items: stretch }
+  .asm-stage { order: -2 }
+  .asm-swap { order: -1 }
+  .asm .asm-advisor { position: static; height: 570px }
+  .asm-mobile-link { display: inline; color: #435b0a }
+  .asm-actions { width: 100%; justify-content: flex-start }
+  .asm-actions select.input { flex: 1 1 135px; min-width: 0 }
+  .asm-canvas { height: clamp(300px,80vw,460px) }
+  .asm .asm-details dl { grid-template-columns: repeat(2,minmax(0,1fr)) }
+}
+@container assembly (max-width: 430px) {
+  .asm-actions { display: grid; grid-template-columns: 1fr auto auto; gap: 7px }
+  .asm-actions select.input { grid-column: 1 / -1; width: 100% }
+  .asm-actions .btn-primary { grid-column: 3 }
+  .asm-stage header { padding-inline: 0; gap: 5px }
+  .asm-stage h2 { font-size: 14px }
+  .asm-stage h2 svg, .asm-stage .asm-switch svg { display: none }
+  .asm-switch button, .asm-expand { padding: 4px 8px; font-size: 12px }
+  .asm-actions .btn { padding-inline: 10px }
+  .asm-offsets { grid-template-columns: repeat(2,minmax(0,1fr)) }
+}

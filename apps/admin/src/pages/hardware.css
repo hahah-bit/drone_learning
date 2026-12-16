@@ -86,13 +86,87 @@
 .hwb-position .input { width: 86px; padding: 7px 11px }
 .hwb-position small { margin-top: 8px }
 .hwb-placement { padding: 12px 16px; background: #f3fad8; border-radius: 14px; margin-bottom: 12px }
+.hwb-add-design, .hwb-add-design span { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }
+.hwb-add-design {
+  background: #edf0f4; border: 1px solid #22252a08; border-radius: 15px; margin-bottom: 12px;
+  padding: 12px 16px; color: #45484f; font-size: 14px;
+}
+.hwb-add-design span { margin-right: 9px }
+.hwb-design .hwb-choices button { min-height: 42px; flex: 1 1 100px }
+.hwb-param-grid {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start;
+  gap: 15px 18px; margin-top: 5px;
+}
+.hwb-fields { display: grid; gap: 12px; padding-top: 4px; grid-template-columns: minmax(0, 1fr) }
+.hwb-component { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px }
+.hwb-unit-name, .hwb-unit-value { grid-column: span 2 }
+.hwb-wide { grid-column: span 2 }
+.hwb-full { grid-column: 1 / -1 }
+.hwb-body select.hwb-reuse {
+  width: fit-content; min-width: 0; max-width: min(222px, 100%); text-overflow: ellipsis; font-size: 14px;
+}
+.hwb-layout, .hwb-config {
+  display: grid; grid-template-columns: minmax(0,.84fr) minmax(0,1fr); gap: clamp(17px, 2cqw, 32px);
+  margin-top: 5px;
+}
+.hwb-config .hwb-param-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.hwb-model {
+  display: grid; grid-template: auto minmax(300px, 1fr) auto / minmax(0, 1fr); gap: 10px;
+}
+.hwb-model .hwb-row h3 { font-size: 14px }
+.hwb-model .btn[aria-pressed=true] { background: #e5f5ae; border-color: #bdcf80; color: #334416 }
+.hwb-model strong { color: #13625f }
+.hwb-render { min-height: 0; position: relative; border-radius: 16px }
+.hwb-render .asm-view, .hwb-wait { position: absolute; inset: 0 }
+.hwb-wait {
+  display: grid; place-items: center; text-align: center; padding: 16px; background: #eff2f5;
+  color: var(--muted); font-size: 14px; border-radius: inherit;
+}
+.hwb-top {
+  display: grid; place-content: center; grid-template-columns: minmax(0,1fr); justify-items: center; gap: 24px;
+  color: #545e64; font-size: 13px; text-align: center;
+  background: radial-gradient(#c8d1d6 1px, transparent 1px) 0 0 / 16px 16px, #eef2f4;
+  padding: 18px 29px; border: 1px solid #ccd5d966; border-radius: 16px; overflow: hidden;
+}
+.hwb-top > span, .hwb-top > small {
+  border-radius: 10px; padding: 3px 10px; font-size: 12px; background: #fff9; line-height: 1.5;
+}
+.hwb-pcb {
+  width: 100%; position: relative; border-radius: 10px; cursor: crosshair;
+  background: linear-gradient(#d0eeda24 1px, transparent 1px) center / 10% 10%,
+    linear-gradient(90deg, #d0eeda24 1px, transparent 1px) center / 10% 10%,
+    linear-gradient(150deg,#435f5d,#203d3b);
+  box-shadow: inset 0 0 0 1px #0c2926, 0 4px #102625, 0 15px 20px -10px #112d2c55;
+}
+.hwb-pcb button {
+  position: absolute; display: grid; place-items: center; min-width: 24px; min-height: 20px; border-radius: 4px;
+  padding: 0; border: 1px solid #929999; background: #1a2328; color: #fff; cursor: grab; box-shadow: 0 3px 3px #1014144d;
+  font: 11px/1.4 ui-monospace, Consolas, monospace; touch-action: none; user-select: none;
+}
+.hwb-pcb button span {
+  pointer-events: none; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.hwb-pcb button:hover, .hwb-pcb button[aria-pressed=true] {
+  z-index: 1; background: var(--lime); border-color: #f4ffd2; color: #182300; box-shadow: 0 0 0 3px #d3f97e35;
+}
+.hwb-pcb button:active { cursor: grabbing }
+@container (max-width: 1050px) {
+  .hwb-component { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .hwb-unit-name { grid-column: auto }
+  .hwb-unit-value { grid-column: 1 / -1 }
+}
 @container (max-width: 780px) {
-  .hwb-parts { grid-template-columns: minmax(0, 1fr) }
+  .hwb-config, .hwb-layout, .hwb-parts { grid-template-columns: minmax(0, 1fr) }
+  .hwb-param-grid:not(.hwb-component) { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .hwb-parts nav { grid-template-columns: repeat(3, minmax(0, 1fr)) }
   .hwb-parts nav :is(.hwb-row, .form-hint) { grid-column: 1 / -1 }
   .hwb-part { gap: 7px; padding: 8px; font-size: 13px }
 }
 @container (max-width: 540px) {
+  .hwb-component { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .hwb-unit-name { grid-column: 1 / -1 }
+  .hwb-param-grid { gap: 11px }
+  .hwb-body .hwb-param-grid .form-label { font-size: 13px }
   .hwb-part svg { display: none }
   .hwb-parts nav { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 9px }
   .hwb-tabs { width: 100%; display: grid; grid-template-columns: 1fr 1fr }

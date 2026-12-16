@@ -90,6 +90,21 @@ class Hardware(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
 
+class Assembly(Base):
+    """An admin design. Lines store placement and stable hardware IDs, never a parts snapshot."""
+
+    __tablename__ = "assemblies"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    lines: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=False)
+    deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
 class Chapter(Base):
     __tablename__ = "chapters"
 

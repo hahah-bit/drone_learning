@@ -550,8 +550,8 @@ def _assemble(request: Question, evidence: list[Evidence], content: str, model: 
     )
 
 
-def _model_answer(request: Question, evidence: list[Evidence], model: str, key: str, *,
-                  tick: Callable[[str], None], draft: str = "") -> Answer:
+def model_answer(request: Question, evidence: list[Evidence], model: str, key: str, *,
+                 tick: Callable[[str], None], draft: str = "", guidance: str = "") -> Answer:
     # Citation numbers are local to each turn, so keep them out of the next turn's context.
     dialogue = [
         {"role": turn.role, "content": (re.sub(r"\s*\[\d+\]", "", turn.content)
@@ -569,6 +569,8 @@ def _model_answer(request: Question, evidence: list[Evidence], model: str, key: 
         ],
     }
     instructions = QA_INSTRUCTIONS + "\n" + MODE_RULES[request.mode] + "\n" + SKILLS[select_skill(request.skill, request.question)]
+    if guidance:
+        instructions += "\n" + guidance
     if draft:
         payload["draft"] = re.sub(r"\[\d+\]", "", draft)[:8000]
         instructions += (
@@ -623,7 +625,7 @@ def _model_answer(request: Question, evidence: list[Evidence], model: str, key: 
     raise ValueError("Invalid model response")
 
 
-def _failure_reason(exc: httpx.HTTPError) -> str:
+def failure_reason(exc: httpx.HTTPError) -> str:
     if isinstance(exc, httpx.TimeoutException):
         return "请求超时"
     if isinstance(exc, httpx.HTTPStatusError):
@@ -736,11 +738,11 @@ def answer_question(db: Session, request: Question, settings: Settings,
         ensure_current()
     fallback = "已展示可用的资料摘录。" if evidence else ""
     try:
-        result = _model_answer(request, evidence, model, key, tick=inference)
+        result = model_answer(request, evidence, model, key, tick=inference)
         if request.thinking == "continuous":
             ensure_current()
             try:
-                review = _model_answer(request, evidence, model, key, tick=inference, draft=result.answer)
+                review = model_answer(request, evidence, model, key, tick=inference, draft=result.answer)
                 result.total_tokens = (review.total_tokens or 0) + (result.total_tokens or 0) or None
                 if result.citations and not review.citations:
                     notices.append("复核未保留资料依据，已保留首轮有引用的回答。")
@@ -751,7 +753,7 @@ def answer_question(db: Session, request: Question, settings: Settings,
             except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError, AttributeError):
                 notices.append("复核未完成，已保留首轮回答。")
     except httpx.HTTPError as exc:
-        result = local("unavailable", _failure_reason(exc) + "。" + fallback)
+        result = local("unavailable", failure_reason(exc) + "。" + fallback)
     except (ValueError, KeyError, TypeError, IndexError, AttributeError):
         result = local("invalid_response", "模型已响应，但格式或引用未通过核对。" + fallback)
     tick("核对引用与资料版本" if evidence else "检查回答格式")

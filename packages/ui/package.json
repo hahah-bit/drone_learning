@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./styles.css": "./src/styles.css",
     "./hardware-view": "./src/HardwareView.tsx",
+    "./hardware-boards": "./src/hardwareBoards.ts",
     "./part-art": "./src/PartArt.tsx",
     "./model-assets": "./src/modelAssets.ts",
     "./quadcopter": "./src/quadcopter.ts",

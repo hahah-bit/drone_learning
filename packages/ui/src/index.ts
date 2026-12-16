@@ -21,6 +21,36 @@ export interface HardwarePart {
   links: HardwareLink[];
 }
 export type BoardKind = "esp32" | "pico" | "uno" | "quadcopter";
+export interface HardwareComponent {
+  ref: string;
+  name: string;
+  shape: "chip" | "passive" | "connector" | "sensor" | "led" | "capacitor";
+  /** The component centre in percent from the board's top left. */
+  x: number;
+  y: number;
+  width_mm: number;
+  length_mm: number;
+  height_mm: number;
+  rotation: number;
+  value: string;
+}
+export const componentShapes = {
+  chip: "芯片", passive: "贴片阻容", connector: "连接器", sensor: "传感器", led: "指示灯", capacitor: "圆柱电容",
+} satisfies Record<HardwareComponent["shape"], string>;
+export interface HardwareDesign {
+  kind: "board" | "motor" | "camera" | "component" | "other";
+  role: string;
+  voltage_min?: number | null;
+  voltage_max?: number | null;
+  current_a?: number | null;
+  weight_g?: number | null;
+  width_mm?: number | null;
+  length_mm?: number | null;
+  height_mm?: number | null;
+  mount_mm?: number | null;
+  interfaces: string[];
+  components: HardwareComponent[];
+}
 export interface HardwareData {
   name: string;
   subtitle: string;
@@ -29,6 +59,7 @@ export interface HardwareData {
   asset_id: string | null;
   sort_order: number;
   parts: HardwarePart[];
+  design?: HardwareDesign | null;
   specs: { label: string; value: string }[];
   links: HardwareLink[];
 }

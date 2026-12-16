@@ -16,7 +16,8 @@ from app.core.db import SessionLocal, engine as default_engine, make_session_fac
 from app.core.errors import ApiError, error_payload
 from app.deps import get_db
 from app.routers import (
-    admin_boards, admin_content, admin_media, admin_misc, admin_resources, admin_sag2, auth, flows, hardware, public,
+    admin_boards, admin_content, admin_media, admin_misc, admin_resources, admin_sag2, assemblies, assembly_chat, auth, flows,
+    hardware, public,
 )
 
 
@@ -150,6 +151,8 @@ def create_app(
     app.include_router(admin_sag2.router)
     app.include_router(flows.router)
     app.include_router(hardware.router)
+    app.include_router(assemblies.router)
+    app.include_router(assembly_chat.router)
 
     return app
 

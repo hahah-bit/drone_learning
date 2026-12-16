@@ -9,6 +9,7 @@ from alembic.operations import Operations
 from sqlalchemy import select, text
 
 from app.models import AuditEvent, Course
+from app.seed_assembly import seed_assembly
 from app.seed_hardware import BOOK_ID, SLUG, seed_hardware
 from tests.test_flows import _glb
 from tests.test_media_import import _make_png
@@ -213,3 +214,55 @@ def test_seed_ignores_custom_atlas_and_manually_added_quadcopter(admin1_client, 
     with test_app.state.session_factory() as db:
         assert seed_hardware(db) == 0
     assert editor.get(path).json()["items"] == [draft]
+
+
+def test_hardware_design_validation_and_private_parameters(client, admin1_client):
+    editor, path, _ = hardware_book(admin1_client)
+    url = ADMIN + path
+    part = {"ref": "R1", "name": "测试电阻", "shape": "passive", "x": 45, "y": 60,
+            "width_mm": 2, "length_mm": 1, "height_mm": 0.6, "rotation": 90, "value": "仅管理端"}
+    design = {"kind": "board", "role": "飞控板", "components": [part], "interfaces": ["USB", "UART"]}
+    for invalid in [
+        {"kind": "motor"}, {"kind": "camera", "components": []}, {"kind": "unknown"},
+        {"voltage_min": 6, "voltage_max": 5}, {"length_mm": 0}, {"height_mm": True},
+        {"weight_g": -1}, {"current_a": -3}, {"interfaces": ["USB", " usb "]}, {"interfaces": ["  "]},
+        {"components": [part, {**part, "ref": " r1 "}]}, {"components": [{**part, "x": 101}]},
+        {"components": [{**part, "rotation": -400}]}, {"components": [{**part, "shape": "unknown"}]},
+        {"components": [{**part, "ref": str(i)} for i in range(65)]},
+    ]:
+        assert editor.post(url, json={**BOARD, "design": {**design, **invalid}}).status_code == 422
+    assert editor.post(url, json={**BOARD, "visual": "quadcopter", "design": design}).status_code == 422
+    draft = editor.post(url, json={**BOARD, "design": design}).json()
+    assert draft["design"]["components"] == [part]
+    item = f"{url}/{draft['id']}"
+    editor.post(item + "/publish", json={"expected_version": 1}).raise_for_status()
+    before = client.get(PUBLIC + path)
+    assert "仅管理端" not in before.text and "飞控板" not in before.text
+    changed = editor.put(item, json={**BOARD, "design": {**design, "weight_g": 24}, "expected_version": 2}).json()
+    assert changed["design"]["weight_g"] == 24 and not changed["has_changes"]
+    assert client.get(PUBLIC + path).json() == before.json()
+
+
+def test_assembly_examples_are_drafts_and_preserve_edits(client, admin1_client, test_app):
+    editor, token = admin1_client
+    editor.headers.update({"X-CSRF-Token": token})
+    path = f"/{BOOK_ID}/hardware"
+    with test_app.state.session_factory() as db:
+        assert seed_assembly(db) == 0
+        assert seed_hardware(db) == 4
+        assert seed_assembly(db) == 5
+        assert seed_assembly(db) == 0
+    assert len(client.get(PUBLIC + path).json()["items"]) == 4
+    items = editor.get(ADMIN + path).json()["items"]
+    assert len(items) == 9
+    assert items[0]["design"]["kind"] == "board" and items[0]["design"]["voltage_min"] is None
+    assert items[3]["design"] is None
+    assert all(item["status"] == "draft" for item in items[4:])
+    assert len(items[4]["design"]["components"]) > 6
+    assert {item["design"]["kind"] for item in items[4:]} == {"board", "camera", "motor"}
+    editor.put(f"{ADMIN}{path}/{items[4]['id']}", json={**BOARD, "expected_version": 1}).raise_for_status()
+    editor.delete(f"{ADMIN}{path}/{items[-1]['id']}?expected_version=1").raise_for_status()
+    with test_app.state.session_factory() as db:
+        assert seed_assembly(db) == 0
+    after = editor.get(ADMIN + path).json()["items"]
+    assert len(after) == 8 and any(item["name"] == BOARD["name"] for item in after)

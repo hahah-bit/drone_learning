@@ -1,4 +1,5 @@
 import type { PublicDocument, ResourceItem } from "@drone/api-client";
+import type { PublicFlow } from "@drone/ui";
 
 const API_BASE = (process.env.INTERNAL_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 
@@ -134,6 +135,10 @@ async function fetchPublic<T>(path: string): Promise<T | null> {
   } catch {
     return null;
   }
+}
+
+export function getFlows() {
+  return fetchPublic<{ items: PublicFlow[] }>("/api/v1/public/flows");
 }
 
 function buildQuery(entries: Array<[string, string | number | undefined | null]>): string {

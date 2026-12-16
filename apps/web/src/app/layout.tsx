@@ -14,7 +14,6 @@ export async function generateMetadata(): Promise<Metadata> {
     "按主题浏览书籍、教程与实践记录。";
 
   return {
-    icons: { icon: "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%229%22 fill=%22%2326292d%22/%3E%3Cpath stroke=%22white%22 stroke-width=%222.5%22 d=%22M8 7v18m6-18v18%22/%3E%3Cpath stroke=%22%23d4fb55%22 stroke-width=%223%22 d=%22M19 7l5 18%22/%3E%3C/svg%3E" },
     title: {
       default: siteName,
       template: `%s | ${siteName}`,

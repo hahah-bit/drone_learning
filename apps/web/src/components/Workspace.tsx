@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUpRight, BookMarked, BookOpen, Bot, ChevronDown, CircleDot, Globe2, Library, Search, Sparkles, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BookMarked, BookOpen, Bot, ChevronDown, CircleDot, Globe2, Library, Route, Search, Sparkles, X } from "lucide-react";
 import { shelfHref } from "@/lib/api";
 
 const links = [
   { name: "书架", href: "/", icon: Library },
   { name: "教程", href: "/tutorials", icon: BookOpen },
   { name: "笔记", href: "/tutorials?type=process", icon: BookMarked },
+  { name: "流程", href: "/process", icon: Route },
   { name: "问题", href: "/issues", icon: CircleDot },
   { name: "资源", href: "/resources", icon: Globe2 },
 ];

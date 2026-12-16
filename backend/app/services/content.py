@@ -167,10 +167,10 @@ def create_document_draft(
     return doc
 
 
-def _load_assets_map(db: Session, asset_ids: set[str]) -> dict[str, Asset]:
+def load_assets_map(db: Session, asset_ids: set[str]) -> dict[str, Asset]:
     if not asset_ids:
         return {}
-    stmt = select(Asset).where(Asset.id.in_(asset_ids))
+    stmt = select(Asset).where(Asset.id.in_(asset_ids)).order_by(Asset.id)
     # Row-level lock on PostgreSQL (SQLite ignores/no-ops or we only apply on non-sqlite)
     bind = db.get_bind()
     if bind is not None and bind.dialect.name != "sqlite":
@@ -187,12 +187,12 @@ def validate_and_sync_draft_assets(
     cover_asset_id: str | None,
 ) -> set[str]:
     asset_ids = extract_asset_ids(body_md, cover_asset_id)
-    assets_map = _load_assets_map(db, asset_ids)
+    assets_map = load_assets_map(db, asset_ids)
 
     missing_or_deleted: list[str] = []
     for aid in sorted(asset_ids):
         asset = assets_map.get(aid)
-        if asset is None or asset.status in {"deleting", "deleted"}:
+        if asset is None or asset.status in {"deleting", "deleted"} or asset.mime_type == "model/gltf-binary":
             missing_or_deleted.append(aid)
 
     if missing_or_deleted:
@@ -231,12 +231,12 @@ def validate_assets_ready_for_publish(
     cover_asset_id: str | None,
 ) -> dict[str, Asset]:
     asset_ids = extract_asset_ids(body_md, cover_asset_id)
-    assets_map = _load_assets_map(db, asset_ids)
+    assets_map = load_assets_map(db, asset_ids)
 
     not_ready: list[str] = []
     for aid in sorted(asset_ids):
         asset = assets_map.get(aid)
-        if asset is None or asset.status != "ready":
+        if asset is None or asset.status != "ready" or asset.mime_type == "model/gltf-binary":
             not_ready.append(aid)
 
     if not_ready:
@@ -299,7 +299,7 @@ def create_revision_from_draft(
     db.flush()
 
     asset_ids = extract_asset_ids(draft.body_md, meta.get("cover_asset_id"))
-    assets_map = _load_assets_map(db, asset_ids)
+    assets_map = load_assets_map(db, asset_ids)
     for aid in sorted(asset_ids):
         asset = assets_map.get(aid)
         if asset is not None:

@@ -48,6 +48,18 @@ Windows 推荐 WSL2。端口为 web 3000、admin 5173 和 api 8000。管理端�
 首页使用 [GSAP React](https://github.com/greensock/react) 管理入场和视差。课程导览在可见时每 7.5 秒切换一节，鼠标悬停或键盘聚焦会暂停，也支持滑动、方向键和手动暂停。系统开启减少动态效果时默认暂停。
 无人机主题使用 [Three.js](https://github.com/mrdoob/three.js) 绘制四旋翼，不支持 WebGL 2 时显示静态图。
 
+## 实践流程
+
+在管理端 `/admin/flows` 新建或编辑一个阶段，填写简介、排序和封面。在「步骤概览」可以直接关联已发布的教程、问题和笔记。小节支持三级自动编号、整组移动、Markdown、插图、模型、参数、LaTeX、代码和清单。先保存草稿再预览，发布后读者才能在 `/process` 看到修改。下架保留草稿，删除需先下架。旧笔记路径 `/process/<slug>` 继续有效。
+
+展示端按排序列出阶段，默认打开首个有详细记录的阶段。通过左侧节点跳转，移动端点吸顶目录展开。小节链接形如 `/process?stage=<id>#step-4`，末尾数字对应当前排列位置。代码只显示和复制，服务器不执行上传内容。
+
+图片支持 JPG、PNG、WebP，默认上限 10 MiB。三维查看器接受 20 MiB 以内的自包含 GLB 2.0 静态网格，可内嵌 PNG 或 JPEG，导出时关闭压缩、骨骼和动画。查看器支持拖动、方向键、缩放和复位。内置 PCB 另有分层视图。仿真曲线是独立的可调 RC 教学模型，上传 GLB 只展示几何外观。
+
+已有实例先运行 `alembic upgrade head` 升级到 `0005_flows`，按需在 backend 运行 `python -m app.seed_flows` 导入示例。新实例运行 `python -m app.seed` 会一并导入。初始化不会覆盖已改动或已删除的步骤。
+
+示例使用 [SokilFPV 拍摄的 MATEKSys F405-WSE 照片](https://commons.wikimedia.org/wiki/File:MATEKSys_F405-WSE_FC.jpg)，文件 `packages/ui/src/pcb-photo.jpg` 保留原图，依 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 授权。板卡外观模型和电路插图为教学示意。频响按 [Analog Devices《Basic Linear Design》第 8 章图 8.66](https://www.analog.com/media/en/training-seminars/design-handbooks/basic-linear-design/chapter8.pdf#page=92) 的一阶低通公式计算。示例包含可复算的仿真结果，尚未做实物验证。
+
 ## TB 看板
 
 1. 在右上角「看板身份」选择或登记自己的名字。免密模式下浏览器记住选择，姓名由本人声明，无法验证操作者身份。

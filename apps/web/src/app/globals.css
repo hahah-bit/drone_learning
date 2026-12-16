@@ -1123,7 +1123,7 @@ a.btn, a.btn:hover { text-decoration: none }
   .reader-tools button { padding: 9px; border-radius: 13px }
   .reader-tools button span, .reader-tools kbd { display: none }
 }
-@media (max-width: 865px) {
+@media (max-width: 945px) {
   .reader-tab > a svg { display: none }
   .reader-tab > a { font-size: 13px }
   .reader-brand { font-size: 16px }
@@ -1141,7 +1141,7 @@ a.btn, a.btn:hover { text-decoration: none }
   .reader-tab > a, .reader-tab > a:has(+button) { min-height: 33px; padding: 0; width: 100%; justify-content: center }
   .reader-tab > button, .reader-flyout { display: none }
 }
-@media (min-width: 425px) and (max-width: 725px) { .reader-tab > a svg { display: inline } }
+@media (min-width: 455px) and (max-width: 725px) { .reader-tab > a svg { display: inline } }
 
 /* 书架 */
 .bookshelf { padding: clamp(12px,1.4vw,24px) 0 36px }

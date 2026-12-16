@@ -5,6 +5,7 @@ import { api, apiJson, setCsrfToken } from "@drone/api-client";
 import { ExpandableField, PageHeader, AlertBanner, LoadingState, ErrorState } from "../components";
 import { formatDateTime, getErrorMessage } from "../lib/utils";
 import { useAuth } from "../auth";
+import { usePublishedPages } from "./BookChapterPicker";
 
 export function SettingsPage() {
   const queryClient = useQueryClient();
@@ -31,17 +32,7 @@ export function SettingsPage() {
     queryFn: () => api("/api/v1/admin/settings"),
   });
 
-  const selectable = useQuery({
-    queryKey: ["admin", "homepage-options"],
-    queryFn: async () => {
-      type Chapter = { documents: {title: string; slug: string; type: string}[]; children: Chapter[] };
-      const response = await api<{courses: {chapters: Chapter[]}[]}>("/api/v1/public/navigation");
-      function collect(chapter: Chapter): Chapter["documents"] {
-        return chapter.documents.concat(chapter.children.flatMap(collect));
-      }
-      return response.courses.flatMap(course => course.chapters.flatMap(collect));
-    },
-  });
+  const selectable = usePublishedPages();
 
   useEffect(() => {
     if (!settingsQuery.data) return;

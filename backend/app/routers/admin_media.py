@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.errors import ApiError
 from app.deps import AuthContext, get_current_user, get_db, get_settings_dep, require_csrf
-from app.models import Asset, AssetReference, User
+from app.models import Asset, AssetReference, FlowAssetReference, User
 from app.schemas import DocumentType
 from app.services.media import (
     build_content_disposition,
@@ -138,6 +138,12 @@ def list_admin_assets(
             .group_by(AssetReference.asset_id)
         ).all()
         ref_counts = {str(aid): int(cnt) for aid, cnt in rows}
+        for aid, count in db.execute(
+            select(FlowAssetReference.asset_id, func.count())
+            .where(FlowAssetReference.asset_id.in_(asset_ids))
+            .group_by(FlowAssetReference.asset_id)
+        ):
+            ref_counts[aid] = ref_counts.get(aid, 0) + count
 
     items = [
         AssetListItem(

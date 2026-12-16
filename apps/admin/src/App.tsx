@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowUpRight, Bot, ChevronRight, BookOpen, FileText, Library, Globe, Image,
-  Kanban, LayoutDashboard, LogOut, Menu, PanelLeft, Radar, Search, Settings,
+  Kanban, LayoutDashboard, LogOut, Menu, PanelLeft, Radar, Route as RouteIcon, Search, Settings,
 } from "lucide-react";
 import { RequireAuth, useAuth } from "./auth";
 import { LoginPage } from "./pages/LoginPage";
@@ -19,11 +19,13 @@ import { BoardInbox } from "./pages/BoardInbox";
 const AssistantPage = React.lazy(() => import("./pages/AssistantPage").then(m => ({ default: m.AssistantPage })));
 const ContentEditPage = React.lazy(() => import("./pages/ContentEditPage").then(m => ({ default: m.ContentEditPage })));
 const BoardDetailPage = React.lazy(() => import("./pages/BoardDetailPage").then(m => ({ default: m.BoardDetailPage })));
+const FlowPage = React.lazy(() => import("./pages/FlowPage").then(m => ({ default: m.FlowPage })));
 
 const sections = [
   { to: "/", label: "概览", icon: LayoutDashboard, page: OverviewPage },
   { to: "/content", label: "内容", icon: FileText, page: ContentListPage },
   { to: "/chapters", label: "书架", icon: Library, page: ChaptersPage },
+  { to: "/flows", label: "流程", icon: RouteIcon, page: FlowPage },
   { to: "/media", label: "媒体", icon: Image, page: MediaPage },
   { to: "/boards", label: "TB 看板", icon: Kanban, page: BoardsPage },
   { to: "/assistant", label: "无所不知得范爸爸", icon: Bot, page: AssistantPage },
@@ -31,6 +33,7 @@ const sections = [
   { to: "/collectors", label: "采集", icon: Radar, page: CollectorsPage },
   { to: "/settings", label: "设置", icon: Settings, page: SettingsPage },
 ];
+const workspaceCount = sections.findIndex(section => section.to === "/resources");
 
 function AdminLayout() {
   const { mode, user, logout } = useAuth();
@@ -47,7 +50,7 @@ function AdminLayout() {
       <aside className="rail" aria-label="快捷导航">
         <div className="rail-dark">
           <Link className="rail-action rail-brand" aria-label="管理首页" to="/"><BookOpen size={24} /></Link>
-          {sections.slice(0, 6).map(({ to, label, icon: Icon }) =>
+          {sections.slice(0, workspaceCount).map(({ to, label, icon: Icon }) =>
             <NavLink key={to} to={to} end={to === "/"} className="rail-action" aria-label={"打开" + label}>
               <Icon size={18} strokeWidth={1.6} />
             </NavLink>)}
@@ -72,7 +75,7 @@ function AdminLayout() {
           {sections.map(({ to, label, icon: Icon }, i) => (
             <React.Fragment key={to}>
               {i === 0 && <p className="atlas-label">工作空间</p>}
-              {i === 6 && <><div className="atlas-rule" /><p className="atlas-label">站点管理</p></>}
+              {i === workspaceCount && <><div className="atlas-rule" /><p className="atlas-label">站点管理</p></>}
               <NavLink className="atlas-item" to={to} end={to === "/"}>
                 <Icon size={16} strokeWidth={1.7} />{label}
               </NavLink>

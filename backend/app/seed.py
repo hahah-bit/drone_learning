@@ -276,10 +276,12 @@ def main() -> int:
     engine, factory = make_session_factory(settings.database_url)
     try:
         from app.seed_demo import seed_demo_content
+        from app.seed_flows import seed_flows
 
         with factory() as db:
             result = seed_database(db, settings)
             demo_result = seed_demo_content(db)
+            flows_created = seed_flows(db)
         print(
             "Seed completed: "
             f"users_created={len(result['users_created'])}, "
@@ -288,6 +290,7 @@ def main() -> int:
             f"chapters_created={result['chapters_created']}, "
             f"board_created={result['board_created']}, "
             f"collectors_created={result['collectors_created']}, "
+            f"flows_created={flows_created}, "
             f"site_settings_created={result['site_settings_created']}, "
             f"demo_created={len(demo_result['created'])}, "
             f"demo_skipped={len(demo_result['skipped'])}"

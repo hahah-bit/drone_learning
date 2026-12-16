@@ -45,6 +45,24 @@ export function useLibrary() {
   };
 }
 
+/** Use only public revisions when an editor selects a page for readers. */
+export function usePublishedPages() {
+  return useQuery({
+    queryKey: ["admin", "homepage-options"],
+    queryFn: async () => {
+      type Page = { title: string; slug: string; type: "workflow" | "process" | "issue" };
+      type Section = { documents: Page[]; children: Section[] };
+      const nav = await api<{ courses: { chapters: Section[] }[] }>("/api/v1/public/navigation");
+      function collect(section: Section): Page[] {
+        return section.documents.concat(section.children.flatMap(collect));
+      }
+      return nav.courses.flatMap(book => book.chapters.flatMap(collect));
+    },
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
+}
+
 interface ChapterEntry extends Chapter {
   ancestors: string[];
   path: string;

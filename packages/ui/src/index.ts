@@ -14,3 +14,46 @@ export const DOC_TYPES = [
 export type DocType = (typeof DOC_TYPES)[number]["value"];
 export const docTypeLabel = (t: string) => DOC_TYPES.find((d) => d.value === t)?.label ?? t;
 export const boardStatusLabel = (s: string) => BOARD_STATUSES.find((b) => b.value === s)?.label ?? s;
+
+export interface FlowSection {
+  title: string;
+  depth: 1 | 2 | 3;
+  body: string;
+  image: string;
+  caption: string;
+  model: string;
+  parameters: { name: string; value: string; unit: string }[];
+  formula: string;
+  code: string;
+  language: string;
+  checklist: string[];
+}
+
+export interface FlowContent {
+  title: string;
+  summary: string;
+  sort_order: number;
+  cover: string;
+  sections: FlowSection[];
+  references: { title: string; url: string }[];
+}
+export interface PublicFlow extends FlowContent {
+  id: string;
+  updated_at: string;
+}
+export interface AdminFlow extends PublicFlow {
+  version: number;
+  published: boolean;
+  has_unpublished_changes: boolean;
+}
+
+// Both the editor and the reader derive the section numbers from the same ordered outline.
+export function flowNumbers(sections: FlowSection[]): string[] {
+  const parts = [0, 0, 0];
+  return sections.map(({ depth }) => {
+    parts[depth - 1]++;
+    parts.fill(0, depth);
+    if (depth === 1 && parts[0] <= 20) return String.fromCodePoint(0x2460 + parts[0] - 1);
+    return parts.slice(0, depth).join(".");
+  });
+}

@@ -28,7 +28,10 @@ from app.models import (
     AssetReference,
     Document,
     DocumentRevision,
+    Flow,
+    FlowAssetReference,
 )
+from app.services.glb import validate_glb
 from app.services.audit import record_audit
 from app.services.content import (
     ASSET_URI_RE,
@@ -164,9 +167,11 @@ def get_limit_for_category(settings: Settings, category: str) -> int:
     raise ApiError(422, "UNSUPPORTED_FILE_TYPE", "Unsupported file category")
 
 
-def validate_extension(filename: str | None) -> tuple[str, str, str, str]:
+def validate_extension(filename: str | None, *, allow_model: bool = False) -> tuple[str, str, str, str]:
     safe_name = sanitize_original_name(filename)
     ext = Path(safe_name).suffix.lower()
+    if allow_model and ext == ".glb":
+        return safe_name, "model/gltf-binary", "attachment", ext
     spec = ALLOWED_EXT_SPEC.get(ext)
     if spec is None:
         raise ApiError(
@@ -406,6 +411,8 @@ def validate_file_content(file_path: Path, expected_mime: str, size_bytes: int) 
                 raise ApiError(422, "FILE_TYPE_MISMATCH", "File is not a valid PDF document")
         elif expected_mime == "text/plain":
             _validate_plain_text(fp)
+        elif expected_mime == "model/gltf-binary":
+            validate_glb(fp, size_bytes, {"image/jpeg": parse_jpeg_dimensions, "image/png": parse_png_dimensions})
         else:
             raise ApiError(422, "UNSUPPORTED_FILE_TYPE", "Unsupported MIME type")
 
@@ -451,8 +458,10 @@ def store_uploaded_asset(
     upload_file: UploadFile,
     actor_id: str,
 ) -> Asset:
-    safe_name, mime_type, category, canonical_ext = validate_extension(upload_file.filename)
+    safe_name, mime_type, category, canonical_ext = validate_extension(upload_file.filename, allow_model=True)
     max_bytes = get_limit_for_category(settings, category)
+    if mime_type == "model/gltf-binary":
+        max_bytes = min(max_bytes, 20 * 1024 * 1024)
 
     media_root = get_media_root(settings)
     tmp_dir = media_root / ".tmp"
@@ -570,6 +579,15 @@ def is_asset_publicly_readable(db: Session, asset_id: str) -> Asset | None:
     if asset is None or asset.status != "ready":
         return None
 
+    published_flow = select(FlowAssetReference.flow_id).join(Flow).where(
+        FlowAssetReference.asset_id == asset.id, FlowAssetReference.published.is_(True),
+        Flow.deleted_at.is_(None), Flow.published_at.is_not(None),
+    )
+    if db.scalar(published_flow.limit(1)):
+        return asset
+    if asset.mime_type == "model/gltf-binary":
+        return None
+
     public_chapter_ids, _, _ = get_public_chapter_ids(db)
     reference_exists = (
         select_public_document_revisions(public_chapter_ids)
@@ -587,13 +605,20 @@ def is_asset_publicly_readable(db: Session, asset_id: str) -> Asset | None:
 
 
 def get_asset_references_info(db: Session, asset_id: str) -> list[dict[str, Any]]:
+    result: list[dict[str, Any]] = [
+        {"flow_id": flow.id, "document_title": (flow.snapshot if published else flow.draft)["title"],
+         "scope": "流程已发布" if published else "流程草稿"}
+        for flow, published in db.execute(select(Flow, FlowAssetReference.published)
+                                         .join(FlowAssetReference)
+                                         .where(FlowAssetReference.asset_id == asset_id))
+    ]
     refs = db.execute(
         select(AssetReference)
         .where(AssetReference.asset_id == asset_id)
         .order_by(AssetReference.created_at.asc(), AssetReference.id.asc())
     ).scalars().all()
     if not refs:
-        return []
+        return result
 
     doc_ids = {r.document_id for r in refs}
     docs = (
@@ -607,7 +632,6 @@ def get_asset_references_info(db: Session, asset_id: str) -> list[dict[str, Any]
     )
     doc_map = {d.id: d for d in docs}
 
-    result: list[dict[str, Any]] = []
     for ref in refs:
         doc = doc_map.get(ref.document_id)
         result.append(

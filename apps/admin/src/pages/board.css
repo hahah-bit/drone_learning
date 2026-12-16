@@ -47,13 +47,29 @@
 .tb-no-notices { justify-content: center; padding: 30px 0; font-size: 14px }
 .tb-boards .panel + .panel { margin-top: 0 }
 .tb-boards .panel a { overflow-wrap: anywhere }
-.tb-board { min-width: 0; container-type: inline-size }
+/* 让任务列接住标题、操作栏和看板标签下方的空间，任务多时随内容增高。 */
+.workbench:has(.tb-board) { min-height: 100dvh }
+.workbench .desk:has(.tb-board) {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+}
+.workbench .admin-main:has(> .tb-board) {
+  flex: 1;
+  padding-bottom: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.tb-board { display: flex; flex-direction: column; min-width: 0; container-type: inline-size }
+.tb-board .page-header { margin-bottom: clamp(18px, 2.8vh, 30px) }
+.tb-board .page-title { overflow-wrap: anywhere }
+.tb-board .page-subtitle { line-height: 1.65; margin-top: 7px }
 .tb-row { justify-content: space-between; flex-wrap: wrap }
 .tb-tabs {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
-  margin: 10px 0 18px;
+  margin: 0 0 18px;
 }
 .tb-tabs a {
   display: inline-flex;
@@ -74,26 +90,32 @@
   box-shadow: var(--shadow-sm);
 }
 .tb-track {
+  flex: 1 0 auto;
   display: grid;
-  grid-template-columns: repeat(5, minmax(168px, 1fr));
+  grid-template-columns: repeat(5, minmax(190px, 1fr));
   align-items: stretch;
-  gap: 12px;
-  padding: 0 2px 18px;
+  gap: clamp(12px, 1.15cqw, 22px);
+  padding: 0 1px;
   overflow-x: auto;
   scrollbar-width: thin;
 }
 .tb-column {
-  min-height: 360px;
-  border-radius: 18px;
-  border: 1px solid #fff9;
-  padding: 10px;
-  background: #ffffff52;
+  min-height: 230px;
+  border-radius: 20px;
+  border: 1px solid #ffffffbd;
+  padding: clamp(10px, 1cqw, 18px);
+  background: linear-gradient(#ffffff92, #ffffff40);
+  box-shadow: inset 0 1px 1px #ffffffbf;
 }
-.tb-column-head { padding: 0 0 9px 5px }
-.tb-column-head h2 { margin: 0; font-weight: 550; font-size: 14px }
+.tb-column-head { padding: 0 0 14px 4px }
+.tb-column-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 560; font-size: 15px }
+.tb-stage-todo { color: #737984 }
+.tb-stage-pending_approval { color: #aa721e }
+.tb-stage-in_progress { color: #486fb1 }
+.tb-stage-done { color: #5a812c }
+.tb-stage-pending_verification { color: #7962a1 }
 .tb-column-head small {
-  padding: 1px 6px;
-  margin-left: 6px;
+  padding: 2px 7px;
   border-radius: 999px;
   background-color: #24272d0a;
   color: var(--muted);
@@ -169,11 +191,11 @@
 }
 .tb-blank {
   width: 100%;
-  background: transparent;
+  background: #ffffff40;
   border: 1px dashed #92949a66;
   color: var(--muted);
   border-radius: 12px;
-  padding: 14px;
+  padding: 17px 10px;
   font-size: 13px;
   display: flex;
   align-items: center;
@@ -181,10 +203,40 @@
   gap: 5px;
 }
 .tb-blank:hover { color: var(--text); background: #fff8; border-color: var(--muted) }
-.tb-fields { border: none; padding: 0; margin: 0; min-inline-size: 0 }
+.tb-board .modal-box:has(.tb-fields) {
+  padding: clamp(20px, 3.5vmin, 36px);
+  border-radius: 24px;
+}
+.tb-board .modal-header { margin-bottom: clamp(16px, 2.4vh, 26px) }
+.tb-board .modal-title { font-size: 21px; font-weight: 600; letter-spacing: -.02em }
+.tb-fields {
+  display: grid;
+  gap: clamp(16px, 2.4vh, 26px);
+  grid-template-columns: minmax(0, 1fr);
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+.tb-fields :is(.form-row, .form-row-3) { gap: 18px }
+.tb-fields .form-group { margin: 0; gap: 9px }
+.tb-fields .form-label { font-size: 14px; font-weight: 540 }
+.tb-fields .input { min-width: 0; min-height: 44px; background: #fff; line-height: 1.5 }
+.tb-fields textarea.input { min-height: clamp(108px, 15vh, 170px); resize: vertical }
+.tb-fields .modal-footer {
+  border-top: 1px solid var(--border-soft);
+  margin-top: 4px;
+  padding-top: clamp(16px, 2.4vh, 24px);
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+.tb-fields .modal-footer .tb-row { margin-left: auto; gap: 12px }
+.tb-fields .modal-footer .btn { min-height: 40px; padding-inline: 20px }
 .tb-fields .form-group, .tb-move select, .tb-identity-controls input { min-width: 0 }
 .tb-fields .form-hint { margin: 6px 0 0 24px }
-.tb-require-ack { font-size: 14px }
+.tb-require-ack { font-size: 14px; cursor: pointer; line-height: 1.5 }
 .tb-require-ack input { margin: 0; accent-color: var(--text); width: 16px; height: 16px }
 .tb-swatches {
   display: grid;
@@ -219,11 +271,27 @@
 .tb-move select.input { font-size: 13px }
 .tb-remove { color: var(--danger) }
 @container (max-width: 1000px) {
-  .tb-track { gap: 8px }
-  .tb-column { padding: 7px }
+  .tb-track { grid-template-columns: repeat(5, minmax(170px, 1fr)); gap: 10px }
+  .tb-column { padding: 10px }
+  .tb-column-head { padding-left: 1px; gap: 4px }
+  .tb-column-head h2 { gap: 6px; font-size: 14px }
+  .tb-column-head .btn.btn-sm { padding-inline: 7px }
   .tb-card { padding: 9px }
 }
+@media (max-width: 1000px), (max-height: 540px) {
+  .workbench .desk:has(.tb-board) { min-height: 100dvh; padding-bottom: 14px }
+}
+@media (max-width: 768px) {
+  .tb-fields :is(.form-row, .form-row-3) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px }
+  .tb-fields .form-row-3 > :first-child { grid-column: 1/-1 }
+  .tb-fields input[type=date] { padding-inline: 7px; font-size: 13px }
+}
 @media (max-width: 640px) {
+  .tb-board .page-header { gap: 12px }
+  .tb-board .modal-box:has(.tb-fields) { padding: 18px; border-radius: 18px }
+  .tb-fields .modal-footer .tb-row { width: 100% }
+  .tb-fields .modal-footer .btn { flex: 1; white-space: nowrap; padding-inline: 10px }
+  .tb-fields .form-group { gap: 6px }
   .tb-identity-label { display: none }
   .tb-identity-controls { flex-direction: column; align-items: stretch }
   .tb-track { grid-template-columns: repeat(5, minmax(235px, 78%)); scroll-snap-type: x proximity }
@@ -231,4 +299,13 @@
   .tb-move { display: grid; grid-template-columns: minmax(0, 1fr) auto }
   .tb-move select:first-child { grid-column: 1 / -1 }
   .tb-swatches { grid-template-columns: 1fr 1fr }
+}
+@media (max-width: 640px) and (max-height: 710px) {
+  .tb-board .modal-header { margin-bottom: 12px }
+  .tb-fields { gap: 13px }
+  .tb-fields textarea.input { min-height: 90px; height: 90px }
+  .tb-fields .modal-footer { padding-top: 12px; gap: 12px }
+}
+@media (max-width: 360px) {
+  .tb-fields .form-row { grid-template-columns: 1fr }
 }

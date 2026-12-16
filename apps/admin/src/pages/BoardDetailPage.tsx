@@ -2,8 +2,8 @@ import React, { useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, ArrowRight, BellRing, CalendarDays, Check, CheckCheck, GripVertical,
-  Palette, Pencil, Plus, RefreshCw, Trash2, UserRound,
+  ArrowLeft, ArrowRight, BellRing, CalendarDays, Check, CheckCheck, CircleCheck, CircleDashed,
+  CircleDot, Clock3, GripVertical, Palette, Pencil, Plus, RefreshCw, ScanEye, Trash2, UserRound,
 } from "lucide-react";
 import { api, apiJson, ApiError, type TaskItem } from "@drone/api-client";
 import { BOARD_STATUSES, type BoardStatus, boardStatusLabel } from "@drone/ui";
@@ -12,6 +12,10 @@ import { AlertBanner, ErrorState, LoadingState, Modal, PageHeader } from "../com
 import { type AuthUser } from "../auth";
 import { formatDateTime, getErrorMessage } from "../lib/utils";
 import { BoardMemberPicker, useBoardInbox } from "./BoardInbox";
+
+const statusIcons = {
+  todo: CircleDashed, pending_approval: Clock3, in_progress: CircleDot, done: CircleCheck, pending_verification: ScanEye,
+};
 
 const priorities = [
   { id: "urgent", label: "紧急" },
@@ -61,13 +65,14 @@ function PriorityBadge({ task, colors }: { task: Task; colors: PaletteMap }) {
 }
 
 function TaskEditor({
-  status, initial, members, busy, submit,
+  status, initial, members, busy, submit, cancel,
 }: {
   status: BoardStatus;
   initial: Task | null;
   members: AuthUser[];
   busy: boolean;
   submit: (payload: TaskFields, status: BoardStatus) => void;
+  cancel: () => void;
 }) {
   const [error, setError] = useState("");
   function save(event: React.FormEvent<HTMLFormElement>) {
@@ -140,15 +145,20 @@ function TaskEditor({
             <input id="task-due" type="date" name="due_date" className="input" defaultValue={initial?.due_date ?? ""} />
           </label>
         </div>
-        <label className="tb-require-ack">
-          <input type="checkbox" name="require_ack" defaultChecked={initial?.require_ack ?? true} />
-          通知全体管理员并要求逐人确认
-        </label>
-        {initial?.require_ack && <p className="form-hint">更改标题或目标后，所有成员需要重新确认。</p>}
         <div className="modal-footer">
-          <button type="submit" className="btn btn-primary">
-            {busy ? "保存中…" : initial ? "保存修改" : "创建任务"}
-          </button>
+          <div>
+            <label className="tb-require-ack">
+              <input type="checkbox" name="require_ack" defaultChecked={initial?.require_ack ?? true} />
+              通知全体管理员并要求逐人确认
+            </label>
+            {initial?.require_ack && <p className="form-hint">更改标题或目标后，所有成员需要重新确认。</p>}
+          </div>
+          <div className="tb-row">
+            <button type="button" className="btn" onClick={cancel}>取消</button>
+            <button type="submit" className="btn btn-primary">
+              {busy ? "保存中…" : initial ? "保存修改" : "创建任务"}
+            </button>
+          </div>
         </div>
       </fieldset>
     </form>
@@ -357,6 +367,11 @@ function BoardWorkspace({ id }: { id: string }) {
 
   const banner = feedback && <AlertBanner kind={feedback.kind} message={feedback.text} onClose={() => setFeedback(null)} />;
   const modalTitle = paletteBoard ? "优先级配色" : editor ? (editor.initial ? "编辑任务" : "新建任务") : "任务详情";
+  function dismiss() {
+    if (busy) return;
+    closeModal();
+    setFeedback(null);
+  }
 
   return (
     <div className="tb-board">
@@ -399,12 +414,13 @@ function BoardWorkspace({ id }: { id: string }) {
       <div className="tb-track">
         {BOARD_STATUSES.map((column) => {
           const tasks = board.tasks_by_status[column.value];
+          const Icon = statusIcons[column.value];
           return (
             <section key={column.value} aria-label={column.label}
               className={`tb-column ${hover === column.value ? "tb-over" : ""}`}
               {...dropTarget(column.value, (task) => move(task, board, column.value))}>
               <div className="tb-row tb-column-head">
-                <h2>{column.label}<small>{tasks.length}</small></h2>
+                <h2><Icon className={`tb-stage-${column.value}`} size={16} />{column.label}<small>{tasks.length}</small></h2>
                 <button type="button" className="btn btn-sm btn-ghost" aria-label={`在${column.label}中新建任务`}
                   disabled={busy} onClick={() => startTask(column.value)}>
                   <Plus size={16} />
@@ -463,17 +479,12 @@ function BoardWorkspace({ id }: { id: string }) {
           );
         })}
       </div>
-      <Modal title={modalTitle} open={modalOpen} onClose={() => {
-        if (!busy) {
-          closeModal();
-          setFeedback(null);
-        }
-      }}>
+      <Modal title={modalTitle} open={modalOpen} onClose={dismiss} maxWidth={editor ? 740 : undefined}>
         {banner}
         {paletteBoard ? (
           <PaletteEditor board={paletteBoard} busy={busy} run={run} />
         ) : editor ? (
-          <TaskEditor {...editor} members={members} submit={submit} busy={busy} />
+          <TaskEditor {...editor} members={members} submit={submit} cancel={dismiss} busy={busy} />
         ) : current ? (
           <div className="tb-detail">
             <div className="tb-row">

@@ -321,28 +321,46 @@ html, body, #root { min-height: 100% }
 .text-warn { color: var(--warn); }
 
 /* Modal */
+html:has(.modal-backdrop[open]) { overflow: hidden }
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 100;
-  background: rgba(15, 23, 42, 0.45);
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  margin: 0;
+  padding: clamp(12px, 3vmin, 32px);
+  background: transparent;
+  color: inherit;
+  overflow: hidden;
+}
+.modal-backdrop::backdrop {
+  background: rgb(26 30 40 / 32%);
+  backdrop-filter: blur(4px);
+}
+.modal-backdrop[open] {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
 }
 
 .modal-box {
   width: 100%;
   max-width: 560px;
-  max-height: 90vh;
+  max-height: 100%;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
-  padding: 20px;
+  box-shadow: 0 24px 72px -16px #161a274d, 0 3px 12px #171a2412;
+  padding: clamp(18px, 3vmin, 26px);
+  animation: modal-in .2s ease-out;
 }
+
+@keyframes modal-in { from { opacity: 0; transform: translateY(6px) scale(.99) } }
 
 .modal-header {
   display: flex;
@@ -439,7 +457,7 @@ html, body, #root { min-height: 100% }
 .workbench .badge-neutral { background: #e8eaed; color: #464950 }
 .workbench .badge-accent, .workbench .badge-ok { background: #e4f5a5; color: #2f4012 }
 .workbench th { background: #eceef1 }
-.workbench .admin-main > * { animation: workspace-in .35s ease-out both }
+.workbench .admin-main > * { animation: workspace-in .35s ease-out }
 @keyframes workspace-in { from { opacity: 0; translate: 0 6px } }
 .analytics-head, .analytics-main, .task-strip, .overview-item, .overview-lists, .chart-controls, .chart-caption { display: flex; align-items: center; gap: 10px }
 .analytics-head { justify-content: space-between; margin-bottom: 16px; font-size: 13px }

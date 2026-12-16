@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useLayoutEffect, useRef } from "react";
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X, RefreshCw } from "lucide-react";
 
 export type Tone = "neutral" | "accent" | "ok" | "warn" | "danger";
@@ -133,23 +133,30 @@ export function Modal({
   children: React.ReactNode;
   maxWidth?: number;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!open || !element) return;
+    // The browser's top layer is independent of animated and scrollable ancestors.
+    element.showModal();
+    element.querySelector<HTMLElement>('form input:not([type]), form input[type="text"], form textarea')
+      ?.focus({ preventScroll: true });
+    return () => element.close();
+  }, [open]);
 
   if (!open) return null;
 
   return (
-    <div
+    <dialog
+      ref={dialog}
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-label={title}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -163,7 +170,7 @@ export function Modal({
         </div>
         {children}
       </div>
-    </div>
+    </dialog>
   );
 }
 

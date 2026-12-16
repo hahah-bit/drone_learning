@@ -1,5 +1,4 @@
 import { useState, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Bell, CheckCheck, UserRoundPlus } from "lucide-react";
@@ -131,7 +130,7 @@ export function BoardInbox() {
         <span className="tb-identity-label">{selected?.username ?? "看板身份"}</span>
         {inbox.isError ? <b>!</b> : pending.length > 0 && <b aria-live="polite">{pending.length}</b>}
       </button>
-      {open && createPortal(
+      {open && (
         <Modal open title="任务知情通知" onClose={() => setOpen(false)}>
           {inbox.isPending && <LoadingState />}
           {inbox.isError && <ErrorState message="读取任务通知失败" onRetry={() => inbox.refetch()} />}
@@ -157,8 +156,7 @@ export function BoardInbox() {
               ))}
             </>
           )}
-        </Modal>,
-        document.body,
+        </Modal>
       )}
     </>
   );

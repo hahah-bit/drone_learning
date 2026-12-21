@@ -1,0 +1,165 @@
+"""Headless smoke test against a running web app and its public API. Uses an isolated browser context."""
+import json
+import os
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright, Error
+
+base = os.environ.get("PCB_WEB_URL", "http://localhost:3000").rstrip("/")
+url = base + "/?view=design"
+pdf = Path(__file__).resolve().parents[1] / "media" / "C51118.pdf"
+ready = 'window.droneAgent && document.querySelector(".pcb-studio[aria-busy=false]")'
+
+
+def check(browser):
+    page = browser.new_page(viewport={"width": 1366, "height": 900})
+    errors = []
+    page.on("pageerror", lambda err: errors.append(str(err)))
+    page.set_default_timeout(15000)
+
+    def call(name, **args):
+        return page.evaluate("([n,v])=>window.droneAgent.call(n,v)", [name, args])
+
+    def state():
+        return call("pcb_state")
+
+    def board():
+        return state()["project"]["board"]
+
+    def click(label):
+        page.get_by_role("button", name=label, exact=True).click()
+
+    def point(x, y):
+        return page.locator(".pcb-drawing > svg").evaluate(
+            """(svg,[x,y])=>{const p=new DOMPoint(x,y).matrixTransform(svg.getScreenCTM());return [p.x,p.y]}""",
+            [x, y])
+
+    page.goto(base)
+    page.wait_for_function("!!window.droneAgent")
+    assert any(link["href"] == "/?view=design" for link in call("site_context")["links"])
+    assert "documents" in call("site_search", q="飞控")
+    assert "items" in call("site_flows")
+    assert "items" in call("site_resources")
+    atlas = next((i for i in call("site_books")["courses"] if i["template"] == "hardware"), None)
+    items = call("site_hardware", bookId=atlas["id"])["items"] if atlas else []
+    target = next((i for i in items if i["visual"] != "quadcopter"), None)
+    call("pcb_open", **({"hardware": target["id"]} if target else {}))
+    page.wait_for_function(ready)
+    if target:
+        assert state()["hardware"] == target["id"]
+        click("生成布局")
+        assert state()["project"]["name"] == target["name"]
+        click("撤销")
+
+    if page.evaluate("!!document.modelContext?.getTools"):
+        native = page.evaluate("""async()=> {
+          const tools = await document.modelContext.getTools();
+          const result = await document.modelContext.executeTool(tools.find(t=>t.name==='pcb_plan'), {text:'旋转 R1'});
+          return [tools.map(t=>t.name),typeof result==='string' ? JSON.parse(result) : result];
+        }""")
+        assert "site_books" in native[0] and native[1]["project"]["board"]["parts"][1]["rotation"] == 90
+        print("WebMCP tools", len(native[0]))
+    cmd = "放置电阻 R2 在 20,19；底层连接 R2.2 和 D1.K"
+    plan = call("pcb_plan", text=cmd)
+    assert len(board()["parts"]) == 3 and len(plan["project"]["board"]["parts"]) == 4
+    changed = call("pcb_apply", text=cmd, revision=plan["revision"])
+    assert changed["project"] == plan["project"]
+    try:
+        call("pcb_apply", text="删除 R1", revision=plan["revision"])
+        raise AssertionError("stale edit accepted")
+    except Error as error:
+        assert "pcb_state" in str(error)
+    undone = call("pcb_undo", revision=changed["revision"])
+    assert call("pcb_redo", revision=undone["revision"])["project"] == changed["project"]
+    print("public API, navigation, preview, apply, stale revision, undo and redo OK")
+
+    click("新建")
+    for label, x, y in [("电阻", 12, 12), ("指示灯", 34, 18)]:
+        click(label)
+        page.mouse.click(*point(x, y))
+    click("布线")
+    page.locator('[data-part="R1"] [data-pin="2"]').click()
+    page.mouse.click(*point(25, 12))
+    page.locator('[data-part="D1"] [data-pin="1"]').click()
+    assert board()["tracks"][0]["points"] == [{"x": 15, "y": 12}, {"x": 25, "y": 12}, {"x": 31, "y": 18}]
+    click("选择")
+    page.mouse.move(*point(12, 12))
+    page.mouse.down()
+    page.mouse.move(*point(16, 17), steps=6)
+    page.mouse.up()
+    assert board()["tracks"][0]["points"][0] == {"x": 19, "y": 17}
+    page.keyboard.press("r")
+    assert board()["tracks"][0]["points"][0] == {"x": 16, "y": 20}
+    page.get_by_label("值 / 型号", exact=True).fill("470 Ω")
+    page.keyboard.press("Enter")
+    assert board()["parts"][0]["value"] == "470 Ω"
+    page.locator("#pcb-command").fill("放一个电容在 20,22")
+    click("预览")
+    assert len(board()["parts"]) == 2
+    click("应用修改")
+    assert len(board()["parts"]) == 3
+    expect(page.locator(".pcb-status")).to_contain_text("已存本机")
+    page.reload()
+    page.wait_for_function(ready)
+    assert board()["parts"][-1]["ref"] == "C1"
+    print("placement, routing, drag, rotation, editing, Chinese assistant and reload OK")
+
+    click("数据手册")
+    click("从焊盘补齐")
+    assert len(state()["project"]["sheet"]["pins"]) == 6
+    for sample in state()["samples"]:
+        page.get_by_label("器件手册模板", exact=True).select_option(sample["part"])
+        click("套用模板")
+        assert state()["project"]["sheet"]["pins"] == sample["pins"]
+    click("参数添加一行")
+    value = page.locator('table[aria-label="参数"] tbody tr').last.locator("textarea").first
+    value.fill("演示参数")
+    value.press("Enter")
+    assert state()["project"]["sheet"]["params"][-1][0] == "演示参数"
+    with page.expect_download() as sheet_download:
+        click("手册 JSON")
+    assert json.loads(sheet_download.value.path().read_text("utf-8")) == state()["project"]["sheet"]
+    click("预览")
+    expect(page.get_by_text("演示参数", exact=True)).to_be_visible()
+    output = page.pdf(format="A4", print_background=True)
+    assert output.startswith(b"%PDF") and len(output) > 10000
+    print("pin list, three sample sheets, edit, JSON, PDF layout OK")
+    data = {"head": {"docType": "3"}, "shape": [
+        "TRACK~1~10~~4000 3100 4100 3100 4100 3150 4000 3150 4000 3100~gge1~0",
+        "TRACK~1~1~3V3~4010 3110 4030 3110 4050 3130~gge2~0"]}
+    payload = {"name": "test.json", "mimeType": "application/json", "buffer": json.dumps(data).encode()}
+    attachment = {"name": "spec.pdf", "mimeType": "application/pdf", "buffer": pdf.read_bytes() if pdf.exists() else output}
+    upload = page.locator('input[type=file][multiple]')
+    upload.set_input_files([attachment, payload])
+    expect(page.locator(".pcb-status")).to_contain_text("已附上 PDF")
+    assert board()["tracks"][0]["net"] == "3V3"
+    doc = state()["project"]
+    assert doc["pdfAttached"] and "pdf" not in doc
+    click("编辑")
+    click("对照查看")
+    expect(page.locator("object[type='application/pdf']")).to_have_count(1)
+    with page.expect_download() as download:
+        click("导出工程")
+    path = download.value.path()
+    assert json.loads(path.read_text("utf-8"))["pdf"]["name"] == "spec.pdf"
+    click("新建")
+    upload.set_input_files({"name": "project.json", "mimeType": "application/json", "buffer": path.read_bytes()})
+    expect(page.locator(".pcb-status")).to_contain_text("已载入练习工程")
+    assert state()["project"] == doc
+    print("joint EasyEDA and PDF import, private attachment and project round trip OK")
+    for width in (320, 390, 768, 1024, 1366):
+        page.set_viewport_size({"width": width, "height": 830})
+        assert page.evaluate("""()=>['.pcb-tools','.pcb-head','.reader-links','.pcb-work'].every(c=>{
+            const el=document.querySelector(c);return el.scrollWidth<=el.clientWidth+1;
+        })"""), width
+    assert not errors, errors
+    print("responsive layout OK")
+
+
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        chrome = pw.chromium.launch(channel="chrome", headless=True, args=["--enable-experimental-web-platform-features"])
+        try:
+            check(chrome)
+        finally:
+            chrome.close()

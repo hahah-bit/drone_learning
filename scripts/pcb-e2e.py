@@ -13,10 +13,37 @@ ready = 'window.droneAgent && document.querySelector(".pcb-studio[aria-busy=fals
 
 
 def check(browser):
-    page = browser.new_context(viewport={"width": 1366, "height": 900}).new_page()
+    context = browser.new_context(viewport={"width": 1366, "height": 900}, service_workers="block")
+    page = context.new_page()
     errors = []
     page.on("pageerror", lambda err: errors.append(str(err)))
     page.set_default_timeout(15000)
+
+    # Intercept the authenticated API on every tab, including retries. Never spend real model credits.
+    providers = [{"id": key, "model": "demo-" + key, "configured": True} for key in ("deepseek", "openai")]
+    question = "让电源入口到限流元件的路上多经过一颗电阻，保留指示灯和回流路径。"
+    follow_up = "刚才多出来的那颗，阻值帮我换成 330 Ω，其他都别动。"
+    clarify = "你想调整哪条走线？"
+    requests = []
+
+    def mock_plan(route):
+        payload = route.request.post_data_json
+        requests.append((route.request.headers.get("x-csrf-token"), payload))
+        summary, actions = clarify, []
+        if payload["question"] == question:
+            summary = "在 J1 和 R1 之间串入 R2。"
+            actions = [{"op": "place", "kind": "resistor", "ref": "R2", "between": ["J1", "R1"], "wiring": "series"}]
+        elif payload["question"] == follow_up:
+            summary = "只修改 R2 的阻值。"
+            actions = [{"op": "value", "ref": "R2", "value": "330 Ω"}]
+        route.fulfill(json={"provider": payload["provider"], "model": "demo-" + payload["provider"],
+                            "revision": payload["revision"], "summary": summary, "actions": actions})
+
+    context.route("**/api/v1/admin/**", lambda route: route.abort())
+    context.route("**/api/v1/public/pcb/providers", lambda route: route.fulfill(json={"providers": providers}))
+    context.route("**/api/v1/auth/session", lambda route: route.fulfill(
+        json={"mode": "gateway", "session": {"csrf_token": "pcb-test"}}))
+    context.route("**/api/v1/admin/pcb/plan", mock_plan)
 
     def call(name, **args):
         return page.evaluate("([n,v])=>window.droneAgent.call(n,v)", [name, args])
@@ -47,8 +74,38 @@ def check(browser):
     call("pcb_open", **({"hardware": target["id"]} if target else {}))
     page.wait_for_function(ready)
 
-    # Reproduce a moved LED board and lowercase reference designators via the UI.
     original = board()
+    model = page.get_by_label("绘图模型", exact=True)
+    expect(model).to_have_value("deepseek")
+    page.locator('[data-part="R1"]').click()
+    page.locator("#pcb-command").fill(question)
+    click("预览")
+    expect(page.locator('[data-part="R2"]')).to_be_visible()
+    assert board() == original
+    token, first = requests[0]
+    assert token == "pcb-test" and first["provider"] == "deepseek" and first["question"] == question
+    assert first["project"]["board"] == original and first["selected"]["part"] == "R1"
+    if target:
+        assert first["hardware"] == target["id"]
+        template = next(item for item in first["templates"] if item["id"] == target["id"])
+        assert template["name"] == target["name"] and template["parts"]
+    click("应用修改")
+    applied = board()
+    assert applied["parts"][-1]["ref"] == "R2" and len(applied["tracks"]) == 4
+    page.locator("#pcb-command").fill(follow_up)
+    click("预览")
+    expect(page.get_by_role("button", name="应用修改", exact=True)).to_be_visible()
+    _, second = requests[1]
+    assert second["provider"] == "deepseek" and second["project"]["board"] == applied
+    assert second["question"] == follow_up and second["history"][-1]["question"] == question
+    click("取消")
+    assert board() == applied
+    click("撤销")
+    assert board() == original
+    model.select_option("local")
+    print("mock DeepSeek context, CSRF, preview, follow-up, cancel and undo OK")
+
+    # Reproduce a moved LED board and lowercase reference designators via the UI.
     page.mouse.move(*point(24, 9))
     page.mouse.down()
     page.mouse.move(*point(26, 8), steps=6)
@@ -207,6 +264,20 @@ def check(browser):
     expect(page.locator(".pcb-status")).to_contain_text("已载入练习工程")
     assert state()["project"] == doc
     print("joint EasyEDA and PDF import, private attachment and project round trip OK")
+    assert len(requests) == 2, "local mode should not invoke a cloud model"
+    model.select_option("openai")
+    page.locator("#pcb-command").fill("有根线看着不舒服，你能帮我挪挪吗？")
+    click("预览")
+    expect(page.get_by_text(clarify, exact=False).first).to_be_visible()
+    expect(page.get_by_role("button", name="应用修改", exact=True)).to_have_count(0)
+    token, third = requests[2]
+    assert len(requests) == 3 and token == "pcb-test" and third["provider"] == "openai"
+    assert third["project"]["board"] == doc["board"] and "pdf" not in third["project"]
+    serialized = json.dumps(third)
+    assert "spec.pdf" not in serialized and "JVBERi0" not in serialized
+    assert state()["project"] == doc
+    model.select_option("local")
+    print("mock OpenAI clarification, private PDF exclusion and explicit local mode OK")
     for width in (320, 390, 768, 1024, 1366):
         page.set_viewport_size({"width": width, "height": 830})
         assert page.evaluate("""()=>['.pcb-tools','.pcb-head','.reader-links','.pcb-work'].every(c=>{
@@ -228,6 +299,7 @@ def check(browser):
     other.reload()
     other.wait_for_function(ready)
     assert other.evaluate("async()=>(await droneAgent.call('pcb_state')).project.name") == "另一页"
+    assert len(requests) == 3
     assert not errors, errors
     print("responsive layout OK")
 

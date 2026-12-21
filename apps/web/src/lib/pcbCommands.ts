@@ -21,11 +21,24 @@ function number(value: unknown) {
   return value;
 }
 
+function findSample(query: string, ctx: Context) {
+  const key = query.trim().toUpperCase();
+  if (key.length < 4) return;
+  const matches = ctx.samples.filter(s => s.part === key || s.name.startsWith(key));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 function parse(text: string, ctx: Context): Action {
   const s = text.trim().replace(/^(请|帮我|再|然后|把|将)+/, "").replace(/(?:当前)?选中(?:的?元件)?/g, () => ctx.selected ?? "未选中");
-  if (/^(?:画|生成|新建|使用|加载|套用)?(?:一块|一个)?LED(?:指示灯)?(?:练习|示例|电路)?板(?:模板)?$/i.test(s))
+  if (/^(?:画|生成|新建|使用|加载|套用)?(?:一块|一个)?LED(?:指示灯)?(?:练习|示例|电路)?板(?:模板)?$/i.test(s.replace(/\s/g,"")))
     return { op: "template", id: "led" };
-  let m = s.match(/^(?:使用|套用|加载|按照|根据|画|生成)(.+?)(?:的)?(?:硬件)?(?:模板|布局|画板|画图)$/);
+  let m = s.match(/^(?:使用|套用|加载|生成|按|根据)\s*([\w.-]+)\s*的?(?:数据)?手册(?:模板)?$/i);
+  if (m) {
+    const sample = findSample(m[1],ctx);
+    if (!sample) throw Error("请指定常用芯片中的型号或商城编号。");
+    return {op:"sample",part:sample.part};
+  }
+  m = s.match(/^(?:使用|套用|加载|按照|按|根据|画|生成)(.+?)(?:的)?(?:硬件)?(?:模板|(?:模板)?(?:布局|画板|画图))$/);
   if (m) {
     const key = m[1].trim().toLowerCase();
     const found = ctx.templates.filter(i => i.name.toLowerCase().includes(key));
@@ -45,11 +58,18 @@ function parse(text: string, ctx: Context): Action {
   if (m) return { op: "value", ref: m[1], value: m[2] };
   m = s.match(/^(?:用)?(顶层|底层)?(?:走线)?\s*(?:连接|从)?\s*([^\s]+?\.[^\s]+?)\s*(?:连接到|连接|连到|接到|到|和|接|至|与|→|->|连)\s*([^\s]+\.[^\s]+)$/i);
   if (m) return { op: "connect", from: m[2], to: m[3], layer: m[1] === "底层" ? "bottom" : "top" };
-  const xy = s.match(/[（(]?\s*(\d+(?:\.\d+)?)\s*[,， ]\s*(\d+(?:\.\d+)?)\s*[）)]?(?:mm|毫米)?/i);
+  const xy = s.match(/(?<![\w.])[（(]?\s*(\d+(?:\.\d+)?)\s*[,， ]\s*(\d+(?:\.\d+)?)\s*[）)]?(?:mm|毫米)?/i);
   const pos = xy ? { x: +xy[1], y: +xy[2] } : {};
   const rest = (xy ? s.replace(xy[0], "") : s).replace(/\s+/g, "");
   m = rest.match(/^(?:移动(.+?)(?:到|至)?|(.+?)(?:移动到|移到|挪到|移至))$/);
   if (m && xy) return { op: "move", ref: m[1] || m[2], ...pos };
+  m = rest.match(/^(?:在)?(?:放置|放|添加|加|新增)(?:一[个颗只枚])?(?:芯片)?([\w.-]+)(?:放在|到|在)?$/i);
+  if (m) {
+    const sample = findSample(m[1],ctx);
+    if (sample) return {op:"place",kind:"chip",value:sample.name,pins:sample.sheet.pins.map(row=>row[1]),...pos};
+  }
+  m = rest.match(/^(?:在)?(?:放置|放|添加|加|新增)(?:一[个颗只枚])?(\d+(?:\.\d+)?[kKmMµμuUnNpP]?(?:Ω|欧姆|欧|[fF])?)的?(电阻|电容)([a-z]+\d+)?(?:放在|到|在)?$/i);
+  if (m) return {op:"place",kind:m[2]==="电阻"?"resistor":"capacitor",value:m[1],ref:m[3]?.toUpperCase(),...pos};
   m = rest.match(/^(?:在)?(?:放置|放|添加|加|新增|画)(?:一[个颗只枚])?(电阻|电容|指示灯|发光二极管|LED|排针|接插件|芯片|焊盘|测试点)([a-z]+\d+)?(?:放在|到|在)?$/i);
   if (m) {
     const title = m[1].replace(/led|发光二极管/i, "指示灯").replace("测试点", "焊盘").replace("接插件", "排针");
@@ -70,13 +90,13 @@ export function plan(current: Project, input: Action, ctx: Context) {
   if (input.text !== undefined) {
     const text = string(input.text);
     if (text.length > 1600) throw Error("请将指令缩短到 1600 字以内。");
-    actions = text.replace(/([0-9])，(?=\s*[0-9])/g, "$1,").split(/[；;。\n，]|,(?!\s*\d)|然后|接着/).filter(s => s.trim()).map(s => parse(s, ctx));
+    actions = text.replace(/([0-9])，(?=\s*[0-9])/g, "$1,").split(/[；;。\n，]|,(?!\s*\d)|然后|接着/).filter(s => s.trim());
   }
   if (!Array.isArray(actions) || actions.length < 1 || actions.length > 40) throw Error("请提供 1 至 40 条指令。");
   let doc = current;
   const changes: string[] = [];
   for (const item of actions) {
-    const a = record(item), b = doc.board;
+    const a = input.text === undefined ? record(item) : parse(item, ctx), b = doc.board;
     const part = (ref: unknown) => {
       const target = b.parts.find(p => p.ref.toUpperCase() === string(ref).toUpperCase());
       if (!target) throw Error("找不到元件 " + string(ref));

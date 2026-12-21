@@ -26,7 +26,12 @@ export function PcbStudio({ templates, initial }: { templates:Template[]; initia
   const files = useRef<HTMLInputElement>(null);
   const pdf = useRef<HTMLInputElement>(null);
   const template = templates.find(i=>i.id===hardware);
-  const examples = ["在 24,18 放一个电容","移动 R1 到 22,12","新建 50×32 的板子，放置电阻 R1 在 14,16，放置 LED D1 在 32,16，连接 R1.2 和 D1.1"];
+  const examples = [
+    ["在 24,18 放一个电容", "在 24,18 放一个电容"],
+    ["移动 R1 到 22,12", "移动 R1 到 22,12"],
+    ["生成 LED 练习板", "画一个 LED 指示灯练习板"],
+    ["放芯片并套用手册", "在 24,18 放置 AP2112K，套用 AP2112K 的数据手册"],
+  ];
   useEffect(()=>{ setHardware(initial || templates[0]?.id || "led"); },[initial,templates]);
   useEffect(()=>{
     function key(e:KeyboardEvent) {
@@ -156,8 +161,8 @@ export function PcbStudio({ templates, initial }: { templates:Template[]; initia
           }}><Check size={15}/>应用修改</button>
         </div> : <div className="pcb-examples">
           <span><Zap size={13}/>本地指令</span>
-          {examples.map((text,i)=><button key={text} title={text} onClick={()=>{setCommand(text);prepare({text});}}>
-            {i===2 ? "从空板画 LED 电路" : text}</button>)}
+          {examples.map(([label,text])=><button key={text} title={text} onClick={()=>{setCommand(text);prepare({text});}}>
+            {label}</button>)}
           {template && <button onClick={()=>{setCommand("根据当前硬件画图");prepare({text:"根据当前硬件画图"});}}>按图鉴画板</button>}
         </div>}
       </div>

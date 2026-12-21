@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Literal, cast
 
 AdminAuthMode = Literal["gateway", "password"]
+DEFAULT_OPENAI_MODEL = "gpt-5.4-mini"
 
 
 def _repo_root() -> Path:
@@ -82,7 +83,7 @@ class Settings:
     deepseek_api_key: str = field(default="", repr=False)
     deepseek_model: str = "deepseek-flash"
     openai_api_key: str = field(default="", repr=False)
-    openai_model: str = "gpt-5-mini"
+    openai_model: str = DEFAULT_OPENAI_MODEL
     sag_web_hosts: str = ""
 
     @property
@@ -141,7 +142,7 @@ class Settings:
             deepseek_api_key=_env_get("DEEPSEEK_API_KEY", "", dotenv_values).strip(),
             deepseek_model=_env_get("DEEPSEEK_MODEL", "", dotenv_values).strip() or "deepseek-flash",
             openai_api_key=_env_get("OPENAI_API_KEY", "", dotenv_values).strip(),
-            openai_model=_env_get("OPENAI_MODEL", "", dotenv_values).strip() or "gpt-5-mini",
+            openai_model=_env_get("OPENAI_MODEL", "", dotenv_values).strip() or DEFAULT_OPENAI_MODEL,
             sag_web_hosts=_env_get("SAG_WEB_HOSTS", "", dotenv_values),
         )
 

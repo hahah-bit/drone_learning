@@ -6,6 +6,7 @@ from unittest.mock import Mock
 import httpx
 import pytest
 
+from app.core.config import Settings
 from app.services.pcb_model import SYSTEM_PROMPT
 
 PROVIDERS = "/api/v1/public/pcb/providers"
@@ -61,6 +62,29 @@ def completion(content, *, finish="stop", refusal=None):
         json={"choices": [{"message": {"content": json.dumps(content, ensure_ascii=False), "refusal": refusal},
                            "finish_reason": finish}]},
     )
+
+
+def test_openai_model_shared_by_admin_and_pcb(test_app, admin1_client, monkeypatch, tmp_path):
+    editor, _ = admin1_client
+    monkeypatch.delenv("OPENAI_MODEL", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    env = tmp_path / ".env"
+    env.write_text("OPENAI_API_KEY=fixture-only\n", encoding="utf-8")
+    for override in (None, "", "explicit-model"):
+        if override is not None:
+            monkeypatch.setenv("OPENAI_MODEL", override)
+        loaded = Settings.from_env(env_file=env, load_dotenv=True)
+        # Keep the auth mode and session used to log in the fixture's administrator.
+        test_app.state.settings = replace(
+            test_app.state.settings, openai_model=loaded.openai_model, openai_api_key=loaded.openai_api_key,
+        )
+        for path in (PROVIDERS, "/api/v1/admin/sag2/settings"):
+            response = editor.get(path)
+            response.raise_for_status()
+            options = response.json()["providers"]
+            item = next(p for p in options if p["id"] == "openai")
+            assert item["configured"] and item["model"] == (override or "gpt-5.4-mini")
+            assert "fixture-only" not in str(options)
 
 
 def test_provider_status_public_but_planning_requires_session_and_csrf(client, admin1_client, test_app, model, query):

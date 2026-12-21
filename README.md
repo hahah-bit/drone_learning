@@ -58,6 +58,19 @@ Windows 推荐 WSL2。端口为 web 3000、admin 5173 和 api 8000。管理端�
 
 打开 `/tutorials?book=hardware-atlas`，在模型外横向滑动切换硬件。拖动模型旋转，双指缩放，点编号或说明查看部件。全屏时按 Esc 可退出。四款示例模型支持拆开和合拢。四旋翼无人机提供慢速转桨演示，点选部件时会一同高亮同组的桨叶或电机。对已有的默认图鉴再次运行上述示例脚本，可单独补入四旋翼，保留原有编辑。自定义 GLB 需要包含多个可独立移动的网格才能拆开。模型使用 WebGL 2，外观与布线仅作教学示意。三款开发板的参数和布局参考 [乐鑫 ESP32-S3-DevKitC-1 v1.1](https://docs.espressif.com/projects/esp-dev-kits/zh_CN/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html)、[Raspberry Pi Pico](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html) 与 [Arduino UNO R3](https://docs.arduino.cc/hardware/uno-rev3/) 原厂文档。
 
+## 在线设计与 PCB 练习
+
+从展示端顶部进入[在线设计](http://localhost:3000/?view=design)，或在硬件图鉴中选择「用这款硬件练习画板」。图鉴入口会预选模板，点击「生成布局」后才替换当前工程。布局根据已发布的部件标记生成，手册带入公开规格。图鉴没有提供真实封装和引脚定义，示意焊盘需自行校对。
+
+1. 初次打开可直接编辑 LED 练习板。「新建」清空画板与手册。在属性栏调整板框，点选元件再点板内放置。选择元件后可拖动、按 R 旋转、改位号、数值和焊盘名称。
+2. 按 W 布线，点焊盘起线，点空白处转弯，再点焊盘或按 Enter 结束。Esc 取消，V 返回选择，T 和 B 在起线前选顶层和底层。点选走线可改网络、层、宽度和节点。移动元件会带动与焊盘中心重合的走线端点。删除元件会保留走线。Ctrl+Z 撤销，Ctrl+Y 重做。
+3. 「导入」可同时选择一份[嘉立创 EDA 标准版单板源码](docs/PCB_IMPORT.md)和一份 PDF。也可以分别导入工程 JSON、手册 JSON 和参考 PDF。先导入板子，再添加附件。「数据手册」里可对照查看 PDF、从焊盘补充引脚、手填三张表，或套用[三份商城器件模板](docs/PCB_SOURCES.md)。PDF 用于对照阅读，表格不自动识别。预览后可打印另存 PDF 或导出手册 JSON。
+4. 绘图助手按本地规则解析，支持多步指令。试试「新建 60×35 的 PCB，放置 C51118 在 20,16，在 35,16 放一个 1µF 的电容，连接 U1.VOUT 和 C1.1，套用 AP2112K 的数据手册」。点预览后核对操作，再点应用。已有图鉴时可试「根据当前硬件画图」。外部 Agent 可通过[展示端工具接口](docs/SITE_AGENT.md)读取当前工程和已发布资料，按版本预览、修改或撤销。
+
+浏览器按站点保存一份本机草稿，自动保存状态显示在画板上方。替换工程前可先「导出工程」，得到包含手册和原始 PDF 的 JSON。清除站点数据会删除本机草稿，撤销历史在刷新后清空。独立手册 JSON 和 Agent 工具返回值不含 PDF 文件内容。PDF 限 12 MB，导入文件每份限 28 MB。练习板不执行制造规则或电气安全检查，不导出生产文件。
+
+在项目根目录用 Node.js 24 运行 `node --test scripts/pcb*.test.mjs scripts/site-agent.test.mjs`。启动公开 API 和展示端后，可在装有 Python Playwright 和 Chrome 的环境运行 `python scripts/pcb-e2e.py`。该脚本使用隔离的无头浏览器，默认连接 `http://localhost:3000`，可用 `PCB_WEB_URL` 指定测试站点。
+
 ## 管理端的无人机组装
 
 进入 `/admin/assembly`。组装方案在管理员之间共享，保存的是硬件书条目 ID、数量、整组位置、旋转角和设计备注。可新建、切换、保存和删除方案。不同管理员同时改同一方案时，后保存的一方可重新载入，或把当前修改另存为新方案。页面和接口沿用现有管理端访问控制。网关模式下需同时保护 `/admin/`、`/api/v1/admin/` 和 `/api/v1/auth/`。

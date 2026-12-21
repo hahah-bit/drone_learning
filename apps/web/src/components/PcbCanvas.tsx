@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { memo, useEffect, useRef, useState, type PointerEvent } from "react";
 import { Check, Hand, Minus, MousePointer2, Plus, Route, Scan, X } from "lucide-react";
 import { absolute, movePart, same, type Board, type Part, type Point, type Track } from "@/lib/pcb";
 
@@ -13,7 +13,7 @@ type Props = {
   revision: number;
 };
 
-function Package({ p, selected, routing }: { p: Part; selected: boolean; routing: boolean }) {
+const Package = memo(function Package({ p, selected, routing }: { p: Part; selected: boolean; routing: boolean }) {
   const x = p.pads.map(pad => pad.x), y = p.pads.map(pad => pad.y);
   const left = Math.min(...x), top = Math.min(...y);
   const w = Math.max(...x) - left, h = Math.max(...y) - top;
@@ -47,10 +47,26 @@ function Package({ p, selected, routing }: { p: Part; selected: boolean; routing
     <text x={cx} y={top-radius-1.12} fill={selected ? "#d4fb55" : "#f0f6ec"} fontWeight="bold"
       fontSize={small ? 1 : 1.42} textAnchor="middle" paintOrder="stroke" stroke="#15463f" strokeWidth=".21">{p.ref}</text>
   </g>;
-}
+});
 const traceColor = { top: "#ff896f", bottom: "#60baff" };
 function points(list: Point[]) { return list.map(p => p.x + "," + p.y).join(" "); }
 const snap = (n: number, step: number) => Math.round(n / step) * step;
+
+// Keep the potentially large SVG tree unchanged while the pointer readout moves.
+const Artwork = memo(function Artwork({ shown, routing, selection }: { shown:Board; routing:boolean; selection:Selection }) {
+  return <>
+    {shown.tracks.map(t=>{
+      const line = points(t.points);
+      return <g key={t.id} data-track={t.id} style={{cursor:routing?"crosshair":"pointer"}}>
+        <title>{(t.net || t.id)+" · "+t.width+" mm"}</title>
+        <polyline points={line} stroke={selection.track===t.id?"#d4fb55":"transparent"} fill="none"
+          strokeWidth={t.width+.55} strokeLinejoin="round" strokeLinecap="round"/>
+        <polyline points={line} stroke={traceColor[t.layer]} fill="none" strokeWidth={t.width} strokeLinejoin="round" strokeLinecap="round"/>
+      </g>;
+    })}
+    {shown.parts.map(p=><Package key={p.ref} p={p} routing={routing} selected={selection.part===p.ref}/>)}
+  </>;
+});
 
 export function PcbCanvas({ board, tool, setTool, selection, select, run, revision }: Props) {
   const [view, setView] = useState({ x:0, y:0, zoom:1 });
@@ -209,13 +225,7 @@ export function PcbCanvas({ board, tool, setTool, selection, select, run, revisi
           <text x={w/2} y={-2.75*ratio}>{w} mm</text>
           <text transform="rotate(-90)" x={-h/2} y={-2.75*ratio}>{h} mm</text>
         </g>
-        {shown.tracks.map(t=><g key={t.id} data-track={t.id} style={{cursor:routing?"crosshair":"pointer"}}>
-          <title>{(t.net || t.id)+" · "+t.width+" mm"}</title>
-          <polyline points={points(t.points)} stroke={selection.track===t.id?"#d4fb55":"transparent"} fill="none"
-            strokeWidth={t.width+.55} strokeLinejoin="round" strokeLinecap="round"/>
-          <polyline points={points(t.points)} stroke={traceColor[t.layer]} fill="none" strokeWidth={t.width} strokeLinejoin="round" strokeLinecap="round"/>
-        </g>)}
-        {shown.parts.map(p=><Package key={p.ref} p={p} routing={routing} selected={selection.part===p.ref}/>)}
+        <Artwork shown={shown} routing={routing} selection={selection}/>
         {!!path.length && <g pointerEvents="none" stroke={color} fill="none" strokeWidth={width} strokeLinecap="round">
           <polyline points={points(path)}/>
           {mouse && <polyline points={points([path.at(-1)!,mouse])} strokeDasharray=".55 .35"/>}

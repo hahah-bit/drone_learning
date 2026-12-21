@@ -95,5 +95,5 @@ export function between(board:Board, part:Part, a:Part, b:Part, resistor:boolean
   const tracks = line ? splitLine(board,line,placed) : board.tracks;
   const detail = line ? "串联到 "+line.id+"，替换原直连" :
     (resistor && wiring==="auto" && problem ? problem+"，" : "")+"仅放置，保留原走线";
-  return {placed,tracks,detail,series:!!line};
+  return {placed,tracks,detail,series:!!line,canSeries:!problem};
 }

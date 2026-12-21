@@ -179,7 +179,7 @@ export function plan(current: Project, input: Action, ctx: Context) {
           p = result.placed;
           tracks = result.tracks;
           detail = " · "+first.ref+" 与 "+second.ref+" 之间，"+result.detail;
-          if (result.series && actions.length===1) alternative = {...a,wiring:"none"};
+          if (result.canSeries && actions.length===1) alternative = {...a,wiring:result.series ? "none" : "series"};
         } else if (a.anchor!==undefined) {
           p = beside(b,p,part(a.anchor),a.side,a.distance);
           detail = " · 仅放置，保留原走线";

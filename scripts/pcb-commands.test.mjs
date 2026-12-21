@@ -42,7 +42,9 @@ test("按实际位置在 J1 和 R1 之间放电阻，拆开唯一的直连，不
   assert.notEqual(tracks[0].net,tracks[1].net);
   assert.deepEqual(tracks.slice(2),original.board.tracks.slice(1));
   assert.deepEqual(original,run("移动 R1 到 26,8"));
-  const loose = plan(original,{actions:[result.alternative]},ctx).doc;
+  const loosePreview = plan(original,{actions:[result.alternative]},ctx);
+  const loose = loosePreview.doc;
+  assert.deepEqual(plan(original,{actions:[loosePreview.alternative]},ctx).doc,result.doc);
   assert.deepEqual(loose.board.tracks,original.board.tracks);
   assert.deepEqual(loose,plan(original,{text:"在 J1 和 R1 之间只放一个电阻，不连线"},ctx).doc);
 });

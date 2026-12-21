@@ -20,6 +20,8 @@ export function reason(error: unknown) { return error instanceof Error ? error.m
 
 export function usePcbStudio(templates: Template[], hardware: string) {
   const [selection, select] = useState<Selection>({});
+  const [conversation,setConversation] = useState(0);
+  function newConversation() { setConversation(n=>n+1); }
   const [history, render] = useState<History>(()=>({project:practice(),revision:0,past:[],future:[]}));
   const current = useRef(history);
   const [message, notify] = useState("");
@@ -104,6 +106,7 @@ export function usePcbStudio(templates: Template[], hardware: string) {
     publish({ project:target, revision:revision+1, past:undo ? past.slice(0,-1) : [...past,project],
       future:undo ? [...future,project] : future.slice(0,-1) }, undo ? "已撤销" : "已重做");
     select({});
+    newConversation();
   }
 
   function preview(input: Request) {
@@ -123,6 +126,7 @@ export function usePcbStudio(templates: Template[], hardware: string) {
       if (action.op==="place") select({part:result.doc.board.parts.at(-1)?.ref});
       if (action.op==="trace") select({track:result.doc.board.tracks.at(-1)?.id});
       if (["unroute","remove","new","template"].includes(String(action.op))) select({});
+      if (action.op==="new" || action.op==="template") newConversation();
       return true;
     } catch (e) { notify(reason(e)); return false; }
   }
@@ -154,6 +158,7 @@ export function usePcbStudio(templates: Template[], hardware: string) {
         const {doc,changes} = preview(input);
         if (name==="pcb_plan") return {revision,changes,project:snapshot(doc)};
         change(doc,"Agent · "+changes.join("，"));
+        newConversation();
         select({});
       } else throw Error("未知编辑操作。");
       const result = {revision:current.current.revision + contextVersion.current, project:snapshot(current.current.project)};
@@ -166,6 +171,6 @@ export function usePcbStudio(templates: Template[], hardware: string) {
     return ()=>{controller.abort();unbind();};
   },[history.revision,selection,templates,hardware]);
 
-  return { doc:history.project, revision:history.revision, commit, run, preview, previewCloud, travel,
+  return { doc:history.project, revision:history.revision, commit, run, preview, previewCloud, travel, conversation, newConversation,
     canUndo:!!history.past.length, canRedo:!!history.future.length, selection, select:choose, message, notify, status };
 }

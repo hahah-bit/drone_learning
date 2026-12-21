@@ -43,6 +43,7 @@ def query():
         "provider": "deepseek", "revision": 1797836824555123, "question": "在 j1 和选中的电阻之间再加一颗",
         "project": {"name": "未保存的练习板", "board": board, "sheet": sheet, "source": "教学示例"},
         "hardware": hardware, "selected": {"part": "R1"},
+        "connections": [{"track": "T1", "start": ["J1.1"], "end": ["R1.1"]}],
         "templates": [
             {"id": hardware, "name": "开发板", "specs": [{"label": "接口", "value": "USB"}],
              "parts": [{"name": "电源", "icon": "power", "x": 10, "y": 55}],

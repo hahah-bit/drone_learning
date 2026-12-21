@@ -29,6 +29,8 @@ test("仅打包当前板、模板示例和最近四轮对话，排除 PDF",()=>{
   const data = drawingContext(ctx,{...request,history});
   assert.deepEqual(data.history,history.slice(2));
   assert.equal(data.selected.part,"R1");
+  assert.deepEqual(data.connections[0],{track:"T1",start:["J1.1"],end:["R1.1"]});
+  assert.deepEqual(data.connections[1].end,["D1.1"]);
   assert.ok(!("pdf" in data.project));
   assert.equal(data.templates[1].layout.parts[0].value,"电源");
   assert.notEqual(data.templates[1].layout,data.project.board);

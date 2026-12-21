@@ -9201,6 +9201,39 @@
     ],
     "title": "PcbBoard"
    },
+   "PcbEndpoints": {
+    "properties": {
+     "track": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Track"
+     },
+     "start": {
+      "items": {
+       "type": "string",
+       "maxLength": 600
+      },
+      "type": "array",
+      "title": "Start"
+     },
+     "end": {
+      "items": {
+       "type": "string",
+       "maxLength": 600
+      },
+      "type": "array",
+      "title": "End"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "track",
+     "start",
+     "end"
+    ],
+    "title": "PcbEndpoints"
+   },
    "PcbMark": {
     "properties": {
      "x": {
@@ -9440,6 +9473,21 @@
      },
      "selected": {
       "$ref": "#/components/schemas/PcbSelection"
+     },
+     "connections": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/PcbEndpoints"
+        },
+        "type": "array",
+        "maxItems": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Connections"
      },
      "samples": {
       "items": {

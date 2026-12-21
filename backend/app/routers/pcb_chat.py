@@ -91,6 +91,12 @@ class PcbSelection(_Context):
     track: Text | None = None
 
 
+class PcbEndpoints(_Context):
+    track: Text
+    start: list[Text]
+    end: list[Text]
+
+
 class PcbSpec(_Context):
     label: Text
     value: Text
@@ -129,6 +135,7 @@ class PcbRequest(_Context):
     hardware: Text
     templates: list[PcbTemplate]
     selected: PcbSelection
+    connections: list[PcbEndpoints] | None = Field(None, max_length=2000)
     samples: list[PcbSample]
     history: list[PcbTurn] = Field(default_factory=list, max_length=4)
     feedback: str | None = Field(None, max_length=4000)

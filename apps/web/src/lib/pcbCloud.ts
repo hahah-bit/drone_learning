@@ -1,5 +1,5 @@
 import type { PcbCloud, PcbProvider, PcbRequest, PcbResponse, PcbTurn } from "@drone/api-client";
-import { fromHardware, practice, type Project, type Template } from "./pcb.ts";
+import { absolute, fromHardware, practice, same, type Point, type Project, type Template } from "./pcb.ts";
 import { plan } from "./pcbCommands.ts";
 import { pcbSamples } from "./pcbSamples.ts";
 
@@ -38,9 +38,13 @@ export async function drawingProviders(signal:AbortSignal) {
 export function drawingContext(ctx:Context, input:Pick<DrawingRequest,"provider"|"question"|"history">):PcbRequest {
   // Send only the editable data, never the attachment, browser storage or session credentials.
   const {project:{name,board,sheet,source},selected,hardware,templates,revision} = ctx;
+  if (JSON.stringify(board).length>96*1024) throw Error("画板超过 96 KiB，请拆分工程后再使用云端预览。");
+  const pads = board.parts.flatMap(p=>p.pads.map(pin=>({id:p.ref+"."+pin.num,at:absolute(p,pin)})));
+  const attached = (point:Point)=>pads.filter(p=>same(point,p.at)).map(p=>p.id);
   return {
     provider:input.provider, revision, question:input.question.trim(), project:{name,board,sheet,source},
     hardware, selected, history:input.history.slice(-4),
+    connections:board.tracks.map(t=>({track:t.id,start:attached(t.points[0]),end:attached(t.points.at(-1)!)})),
     templates:[
       {id:"led",name:"LED 指示灯练习板",layout:hardware==="led" ? practice().board : undefined},
       ...templates.map(t=>t.id===hardware ?
@@ -52,6 +56,8 @@ export function drawingContext(ctx:Context, input:Pick<DrawingRequest,"provider"
 
 export async function draw(ctx:Context, input:DrawingRequest) {
   const payload = drawingContext(ctx,input);
+  const body = JSON.stringify(payload);
+  if (new TextEncoder().encode(body).length>96*1024) throw Error("画板和对话超过 96 KiB，请清空对话或拆分工程。");
   const signal = AbortSignal.any([input.signal,AbortSignal.timeout(90000)]);
   const {session} = await request<{session:{csrf_token:string}|null}>("auth/session",signal,{method:"POST"});
   if (!session?.csrf_token) throw Error("请先在同一站点登录后台，登录后即可使用云端绘图。");
@@ -59,7 +65,7 @@ export async function draw(ctx:Context, input:DrawingRequest) {
     signal.throwIfAborted();
     const result = await request<PcbResponse>("admin/pcb/plan",signal,{
       method:"POST", headers:{"Content-Type":"application/json","X-CSRF-Token":session.csrf_token},
-      body:JSON.stringify(payload),
+      body:payload.feedback ? JSON.stringify(payload) : body,
     });
     signal.throwIfAborted();
     if (result.revision!==ctx.revision || result.provider!==input.provider)

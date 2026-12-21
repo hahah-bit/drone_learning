@@ -39,6 +39,7 @@ export type PcbTurn = { question:string; summary:string; changes:string[] };
 export interface PcbRequest {
   provider:PcbCloud; revision:number; question:string; project:PcbProject; hardware:string;
   templates:PcbTemplate[]; selected:{part?:string; track?:string};
+  connections?:{track:string; start:string[]; end:string[]}[];
   samples:{part:string; name:string; pins:string[][]}[]; history:PcbTurn[]; feedback?:string;
 }
 export type PcbAction =

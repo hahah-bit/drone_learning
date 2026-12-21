@@ -85,10 +85,12 @@ def check(browser):
     token, first = requests[0]
     assert token == "pcb-test" and first["provider"] == "deepseek" and first["question"] == question
     assert first["project"]["board"] == original and first["selected"]["part"] == "R1"
+    assert first["connections"][0] == {"track": "T1", "start": ["J1.1"], "end": ["R1.1"]}
     if target:
         assert first["hardware"] == target["id"]
         template = next(item for item in first["templates"] if item["id"] == target["id"])
         assert template["name"] == target["name"] and template["parts"]
+        assert template["layout"]["parts"] and template["layout"]["width"] == 64
     click("应用修改")
     applied = board()
     assert applied["parts"][-1]["ref"] == "R2" and len(applied["tracks"]) == 4
@@ -102,6 +104,34 @@ def check(browser):
     assert board() == applied
     click("撤销")
     assert board() == original
+
+    # Hold actual browser requests until the editor has invalidated their context.
+    held = []
+    def hold(route):
+        held.append(route)
+
+    endpoint = "**/api/v1/admin/pcb/plan"
+    page.route(endpoint, hold)
+    for cancel in ("change selection", "stop"):
+        page.locator("#pcb-command").fill(question)
+        with page.expect_request(endpoint):
+            click("预览")
+        expect(page.get_by_role("button", name="停止等待", exact=True)).to_be_visible()
+        if cancel == "change selection":
+            page.locator('[data-part="D1"]').click()
+        else:
+            click("停止等待")
+        expect(page.get_by_role("button", name="停止等待", exact=True)).to_have_count(0)
+        route = held.pop()
+        body = route.request.post_data_json
+        assert not body["history"], "Undo should reset model history"
+        route.fulfill(json={"provider": "deepseek", "model": "demo-deepseek", "revision": body["revision"],
+                            "summary": "过期响应", "actions": [{"op": "remove", "ref": "J1"}]})
+    page.unroute(endpoint, hold)
+    assert board() == original
+    expect(page.get_by_role("button", name="应用修改", exact=True)).to_have_count(0)
+    expect(page.locator("[data-part='J1']")).to_be_visible()
+    print("cancel and selection change invalidate pending model previews OK")
     model.select_option("local")
     print("mock DeepSeek context, CSRF, preview, follow-up, cancel and undo OK")
 
@@ -277,10 +307,11 @@ def check(browser):
     assert "spec.pdf" not in serialized and "JVBERi0" not in serialized
     assert state()["project"] == doc
     model.select_option("local")
+    expect(page.locator(".pcb-dialog, .pcb-reply")).to_have_count(0)
     print("mock OpenAI clarification, private PDF exclusion and explicit local mode OK")
     for width in (320, 390, 768, 1024, 1366):
         page.set_viewport_size({"width": width, "height": 830})
-        assert page.evaluate("""()=>['.pcb-tools','.pcb-head','.reader-links','.pcb-work'].every(c=>{
+        assert page.evaluate("""()=>['.pcb-tools','.pcb-head','.reader-links','.pcb-work','.pcb-command','.pcb-provider'].every(c=>{
             const el=document.querySelector(c);return el.scrollWidth<=el.clientWidth+1;
         })"""), width
     expect(page.locator(".pcb-status")).to_contain_text("已存本机")

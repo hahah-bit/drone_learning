@@ -158,8 +158,8 @@ export function PcbAssistant({studio,hardware,hidden,planned,setPlanned,afterApp
         placeholder={cloud ? turns.length ? "继续描述下一步，例如「把刚才那颗往下挪 2 毫米」" :
           "描述你的想法，例如「把限流电阻改成 2.2 kΩ，再向下挪 2 毫米」" :
           "试试「在 J1 和 R1 之间放一个电阻」或「在 R1 下方放一个电容」"}/>
-      {pending ? <button type="button" onClick={cancel}>停止等待</button> :
-        <button type="submit" className="pcb-primary" disabled={!model || !command.trim() || !!planned}>
+      {pending ? <button key="stop" type="button" onClick={e=>{e.preventDefault();cancel();}}>停止等待</button> :
+        <button key="submit" type="submit" className="pcb-primary" disabled={!model || !command.trim() || !!planned}>
           预览<ChevronRight size={15}/>
         </button>}
     </form>

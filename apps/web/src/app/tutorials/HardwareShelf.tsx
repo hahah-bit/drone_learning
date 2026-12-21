@@ -105,7 +105,9 @@ export function HardwareShelf({ name, items, back, initial }: {
         {i === index ? <HardwareView item={item} /> : <div className="hw-other">{item.name}</div>}
       </div>)}
     </div>
-    <footer><span>{items.length > 1 && "左右滑动切换硬件"}</span>
+    <footer>{items[index].visual !== "quadcopter"
+      ? <Link className="btn" href={"/?view=design&hardware=" + encodeURIComponent(items[index].id)}>用这款硬件练习画板 <ChevronRight size={14}/></Link>
+      : <span>{items.length > 1 && "左右滑动切换硬件"}</span>}
       {items[index].visual === "quadcopter" ? <span>航拍机结构示意 · 转桨为慢速演示</span> :
         items[index].visual !== "image" && items[index].visual !== "glb" &&
         <span>教学示意模型 · 尺寸与布线以原厂资料为准</span>}</footer>

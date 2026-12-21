@@ -24,7 +24,7 @@ function Package({ p, selected, routing }: { p: Part; selected: boolean; routing
   const passive = p.pads.length === 2 && w > 4;
   return <g data-part={p.ref} transform={'translate(' + p.x + ' ' + p.y + ') rotate(' + p.rotation + ')'}
     style={{ cursor: routing ? "crosshair" : "grab" }}>
-    <title>{p.ref} · {p.value}</title>
+    <title>{p.ref+" · "+p.value}</title>
     <rect x={left-radius-.55} y={top-radius-.55} width={w+2*radius+1.1} height={h+2*radius+1.1} rx=".55"
       stroke={selected ? "#d4fb55" : "#e4f6da"} strokeWidth={selected ? .27 : .095}
       fill={selected ? "#d4fb5528" : "#ffffff02"} strokeDasharray={selected ? ".5 .25" : undefined} />
@@ -38,7 +38,7 @@ function Package({ p, selected, routing }: { p: Part; selected: boolean; routing
     {p.pads.length > 2 && w > 3 && <rect x={left+1} y={top-.5} width={w-2} height={h+1} rx=".3"
       fill="#1b252b" stroke="#52626a" strokeWidth=".12" />}
     {p.pads.map((pad, i) => <g key={pad.num} transform={'translate(' + pad.x + ' ' + pad.y + ')'} data-pin={pad.num}>
-      <title>{p.ref}.{pad.num} · {pad.name}</title>
+      <title>{p.ref+"."+pad.num+" · "+pad.name}</title>
       <rect x={-radius} y={-radius} width={radius*2} height={radius*2} rx={i ? radius : radius*.24}
         fill="#f1bc66" stroke="#fbe8a0" strokeWidth=".11" />
       <circle r={radius*.44} fill="#533916" />
@@ -210,7 +210,7 @@ export function PcbCanvas({ board, tool, setTool, selection, select, run, revisi
           <text transform="rotate(-90)" x={-h/2} y={-2.75*ratio}>{h} mm</text>
         </g>
         {shown.tracks.map(t=><g key={t.id} data-track={t.id} style={{cursor:routing?"crosshair":"pointer"}}>
-          <title>{t.net || t.id} · {t.width} mm</title>
+          <title>{(t.net || t.id)+" · "+t.width+" mm"}</title>
           <polyline points={points(t.points)} stroke={selection.track===t.id?"#d4fb55":"transparent"} fill="none"
             strokeWidth={t.width+.55} strokeLinejoin="round" strokeLinecap="round"/>
           <polyline points={points(t.points)} stroke={traceColor[t.layer]} fill="none" strokeWidth={t.width} strokeLinejoin="round" strokeLinecap="round"/>

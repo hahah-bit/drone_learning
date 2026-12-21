@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUpRight, BookMarked, BookOpen, Bot, ChevronDown, CircleDot, Globe2, Library, Route, Search, Sparkles, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BookMarked, BookOpen, Bot, ChevronDown, CircleDot, CircuitBoard, Globe2, Library, Route, Search, Sparkles, X } from "lucide-react";
 import { shelfHref } from "@/lib/api";
 import { installSiteAgent } from "@/lib/siteAgent";
 
@@ -14,6 +14,7 @@ const links = [
   { name: "流程", href: "/process", icon: Route },
   { name: "问题", href: "/issues", icon: CircleDot },
   { name: "资源", href: "/resources", icon: Globe2 },
+  { name: "在线设计", href: "/?view=design", icon: CircuitBoard },
 ];
 const assistantName = "无所不知得范爸爸";
 
@@ -30,7 +31,8 @@ export function Workspace({ name, topics, adminUrl, children }: {
   const [open, setOpen] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const assistant = useRef<HTMLDialogElement>(null);
-  const active = path === "/" || (path === "/tutorials" && params.has("book")) ? links[0]
+  const designing = path === "/" && params.get("view") === "design";
+  const active = designing ? links.at(-1) : path === "/" || (path === "/tutorials" && params.has("book")) ? links[0]
     : path.startsWith("/process/") || (path === "/tutorials" && params.get("type") === "process") ? links[2]
     : links.find(({ href }) => path === href || path.startsWith(href + "/"));
 
@@ -92,7 +94,7 @@ export function Workspace({ name, topics, adminUrl, children }: {
             <kbd>/</kbd>
           </form>
           <button className="btn btn-primary" aria-label={assistantName} title={assistantName}
-            onClick={() => assistant.current?.showModal()}>
+            onClick={() => designing ? window.dispatchEvent(new Event("pcb-assistant")) : assistant.current?.showModal()}>
             <Sparkles size={16} color="var(--lime)" /> <span>助手</span>
           </button>
         </div>
@@ -114,6 +116,7 @@ export function Workspace({ name, topics, adminUrl, children }: {
           <span className="icon-tile"><Bot size={24} /></span>
           <h2 id="assistant-title">{assistantName}</h2>
           <p>公开问答暂未开放。可以先搜索书架上的书籍、教程、笔记和问题。</p>
+          <p><Link href="/?view=design">进入在线设计，用中文绘制 PCB →</Link></p>
           <form action="/search" className="atlas-search">
             <input type="search" name="q" placeholder="搜索学习资料" required aria-label="搜索学习资料" />
             <button type="submit" aria-label="搜索"><ArrowRight size={18} /></button>

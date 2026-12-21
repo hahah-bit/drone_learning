@@ -1074,7 +1074,7 @@ a.btn, a.btn:hover { text-decoration: none }
   mask-image: linear-gradient(black 78%,transparent);
 }
 .reader-brand, .reader-tools, .reader-links, .reader-tab, .reader-tab > a, .reader-tab > button, .reader-flyout a { display: flex; align-items: center }
-.reader-brand { min-width: 0; font-size: 18px; font-weight: 650; gap: 11px; letter-spacing: -.035em }
+.reader-brand { min-width: min(119px, 18vw); font-size: 18px; font-weight: 650; gap: 11px; letter-spacing: -.035em }
 .reader-brand > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .reader-brand .icon-tile { color: var(--lime); border-radius: 13px }
 .reader-links, .view-options {
@@ -1102,7 +1102,7 @@ a.btn, a.btn:hover { text-decoration: none }
 .reader-flyout svg { flex: none }
 .reader-flyout a:hover { background: var(--accent-soft) }
 .reader-tools { gap: 13px; min-width: 0 }
-.reader-tools .atlas-search { width: clamp(155px,17vw,262px); border-radius: 14px }
+.reader-tools .atlas-search { width: clamp(155px,17vw,262px); min-width: 0; border-radius: 14px; transition-property: background, box-shadow, transform }
 .reader-tools button { padding: 9px 16px; gap: 9px; font-size: 13px; flex: none }
 .academy .site-footer-inner { padding: 24px 0 }
 .academy .footer-links a { display: inline-flex; gap: 3px; align-items: center }
@@ -1141,7 +1141,19 @@ a.btn, a.btn:hover { text-decoration: none }
   .reader-tab > a, .reader-tab > a:has(+button) { min-height: 33px; padding: 0; width: 100%; justify-content: center }
   .reader-tab > button, .reader-flyout { display: none }
 }
-@media (min-width: 455px) and (max-width: 725px) { .reader-tab > a svg { display: inline } }
+@media (min-width: 535px) and (max-width: 725px) { .reader-tab > a svg { display: inline } }
+@media (max-width: 1180px) and (min-width: 726px) {
+  .reader-links { margin-left: 0 }
+  .reader-tab > a { padding-inline: 9px }
+}
+@media (max-width: 850px) and (min-width: 726px) {
+  .reader-tools .atlas-search { width: 112px }
+  .reader-tab > a { padding-inline: 7px }
+}
+@media (max-width: 534px) {
+  .reader-tab:last-child { flex: 1.7 }
+  .reader-tab > a { font-size: 12px }
+}
 
 /* 书架 */
 .bookshelf { padding: clamp(12px,1.4vw,24px) 0 36px }

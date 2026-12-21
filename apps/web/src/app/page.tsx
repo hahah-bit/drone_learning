@@ -2,16 +2,29 @@ import Link from "next/link";
 import { ArrowUpRight, ChevronRight, CircleCheck, CircleDot, LayoutGrid, List } from "lucide-react";
 import { FlightDeck } from "@/components/FlightDeck";
 import { BookCover } from "@/components/BookCover";
+import { PcbStudio } from "@/components/PcbStudio";
 import {
   bookDocs, bookHref, docHref, formatDate, getDocument, getDocuments,
-  getNavigation, getSettings, issueStatusMeta, shelfHref,
+  getNavigation, getSettings, issueStatusMeta, shelfHref, getHardware,
 } from "@/lib/api";
 
-type SearchParams = { topic?: string | string[]; view?: string | string[] };
+type SearchParams = { topic?: string | string[]; view?: string | string[]; hardware?: string };
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  return (await searchParams).view === "design" ? { title: "在线设计 · PCB" } : {};
+}
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const [sp, nav, latest, issues, settings] = await Promise.all([
-    searchParams, getNavigation(), getDocuments({ page_size: 6 }),
+  const sp = await searchParams;
+  if (sp.view === "design") {
+    const books = (await getNavigation())?.books.filter(b => b.template === "hardware") ?? [];
+    const catalogs = await Promise.all(books.map(b => getHardware(b.id)));
+    const templates = catalogs.flatMap(c => c?.items ?? []).filter(item => item.visual !== "quadcopter")
+      .map(({id, name, specs, parts}) => ({id, name, specs, parts:parts.map(({name, icon, x, y})=>({name,icon,x,y}))}));
+    return <PcbStudio templates={templates} initial={templates.find(t => t.id === sp.hardware)?.id ?? ""}/>;
+  }
+  const [nav, latest, issues, settings] = await Promise.all([
+    getNavigation(), getDocuments({ page_size: 6 }),
     getDocuments({ type: "issue", page_size: 3 }), getSettings(),
   ]);
   const books = nav?.books ?? [];

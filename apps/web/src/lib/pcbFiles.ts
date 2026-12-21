@@ -29,10 +29,10 @@ export async function importDesign(file: File, current: Project) {
     message: ["已导入标准版 PCB，封装按焊盘示意。", ...warnings].join(" "), sheet: false };
 }
 
-export function exportDesign(doc: Project) {
+export function exportDesign(doc: Project, sheetOnly = false) {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(doc)], { type: "application/json" }));
-  a.download = doc.name.replace(/[\\/:*?"<>|]/g, "_") + ".pcb.json";
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(sheetOnly ? doc.sheet : doc)], { type: "application/json" }));
+  a.download = doc.name.replace(/[\\/:*?"<>|]/g, "_") + (sheetOnly ? ".sheet.json" : ".pcb.json");
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }

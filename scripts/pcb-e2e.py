@@ -47,7 +47,7 @@ def check(browser):
     call("pcb_open", **({"hardware": target["id"]} if target else {}))
     page.wait_for_function(ready)
 
-    # Reproduce the user's moved LED board and lowercase Chinese command via the UI.
+    # Reproduce a moved LED board and lowercase reference designators via the UI.
     original = board()
     page.mouse.move(*point(24, 9))
     page.mouse.down()
@@ -61,6 +61,12 @@ def check(browser):
     page.locator("#pcb-command").fill("在j1和r1之间放一个电阻")
     click("预览")
     expect(page.get_by_role("button", name="应用修改", exact=True)).to_be_visible()
+    expect(page.locator('[data-part="R2"]')).to_be_visible()
+    expect(page.locator('[data-track]')).to_have_count(4)
+    click("仅放置")
+    expect(page.locator('[data-track]')).to_have_count(3)
+    click("改为串联")
+    expect(page.locator('[data-track]')).to_have_count(4)
     assert state() == before
     click("应用修改")
     inserted = board()

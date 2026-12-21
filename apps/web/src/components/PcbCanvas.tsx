@@ -10,7 +10,7 @@ type Props = {
   board: Board; tool: Tool; setTool: (tool: Tool) => void;
   selection: Selection; select: (s: Selection) => void;
   run: (action: Record<string, unknown>) => boolean;
-  revision: number;
+  revision: number; previewing:boolean; cancelPreview:()=>void;
 };
 
 const Package = memo(function Package({ p, selected, routing }: { p: Part; selected: boolean; routing: boolean }) {
@@ -68,7 +68,7 @@ const Artwork = memo(function Artwork({ shown, routing, selection }: { shown:Boa
   </>;
 });
 
-export function PcbCanvas({ board, tool, setTool, selection, select, run, revision }: Props) {
+export function PcbCanvas({ board, tool, setTool, selection, select, run, revision, previewing, cancelPreview }: Props) {
   const [view, setView] = useState({ x:0, y:0, zoom:1 });
   const [side, setSide] = useState<Track["layer"]>("top");
   const [width, setWidth] = useState(.4);
@@ -87,7 +87,7 @@ export function PcbCanvas({ board, tool, setTool, selection, select, run, revisi
   const color = traceColor[side];
   function reset() { setView({ x:0, y:0, zoom:1 }); }
   useEffect(reset, [w,h]);
-  useEffect(() => { setPath([]); setDrag(undefined); gesture.current = null; }, [revision,tool]);
+  useEffect(() => { setPath([]); setDrag(undefined); gesture.current = null; }, [revision,tool,previewing]);
   function cancel() {
     gesture.current = null;
     setDrag(undefined);
@@ -100,6 +100,10 @@ export function PcbCanvas({ board, tool, setTool, selection, select, run, revisi
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
+      if (previewing) {
+        if (e.key==="Escape" && !e.isComposing) cancelPreview();
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey || (e.target as Element)?.closest("textarea,input,select,[contenteditable]")) return;
       switch (e.key.toLowerCase()) {
         case "escape": cancel(); break;
@@ -183,7 +187,7 @@ export function PcbCanvas({ board, tool, setTool, selection, select, run, revisi
     if (g.part && g.target && !same(g.part,g.target) && e.type === "pointerup")
       run({op:"move",ref:g.part.ref,...g.target});
   }
-  const tip = typeof tool === "object" ? "点板内放置" + tool.title : routing ?
+  const tip = previewing ? "预览中 · Esc 取消" : typeof tool === "object" ? "点板内放置" + tool.title : routing ?
     (path.length ? "点焊盘结束 · Enter 完成 · Esc 取消" : "点焊盘起线，再点空白处转弯") :
     tool === "pan" ? "拖动画布平移" : "拖动元件 · R 旋转 · W 布线";
   return <div className="pcb-stage">
@@ -203,6 +207,7 @@ export function PcbCanvas({ board, tool, setTool, selection, select, run, revisi
       <button aria-label="适应板框" title="适应板框" onClick={reset}><Scan size={15}/></button>
     </div>
     <div className="pcb-drawing">
+      {previewing && <span className="pcb-preview-flag">预览 · 尚未应用</span>}
       <svg viewBox={box} ref={svg} role="application" aria-label="PCB 交互画布" style={{cursor:tool==="pan"?"grab":tool==="select"?"default":"crosshair"}}
         onPointerDown={down} onPointerMove={move} onPointerLeave={()=>setMouse(null)}
         onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}

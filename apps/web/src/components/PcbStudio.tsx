@@ -13,7 +13,7 @@ import { reason, usePcbStudio } from "./usePcbStudio";
 import "./pcb.css";
 
 const icons = [Minus, Rows2, Lightbulb, Unplug, Cpu, CircleDot];
-type Preview = { doc:Project; changes:string[]; revision:number };
+type Preview = { doc:Project; changes:string[]; revision:number; alternative?:Record<string,unknown>; loose?:boolean };
 export function PcbStudio({ templates, initial }: { templates:Template[]; initial:string }) {
   const [hardware,setHardware] = useState(initial || templates[0]?.id || "led");
   const studio = usePcbStudio(templates,hardware);
@@ -22,11 +22,16 @@ export function PcbStudio({ templates, initial }: { templates:Template[]; initia
   const [tool, setTool] = useState<Tool>("select");
   const [command,setCommand] = useState("");
   const [planned,setPlanned] = useState<Preview>();
+  const [commandError,setCommandError] = useState("");
   const [busy,setBusy] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   const pdf = useRef<HTMLInputElement>(null);
   const template = templates.find(i=>i.id===hardware);
+  const draft = planned?.doc;
+  const added = draft?.board.parts.find(p=>!doc.board.parts.some(old=>old.ref===p.ref));
+  const shown = draft ? {...studio,doc:draft,selection:{part:added?.ref}} : studio;
   const examples = [
+    ["在 J1 和 R1 之间放电阻", "在 J1 和 R1 之间放一个电阻"],
     ["在 24,18 放一个电容", "在 24,18 放一个电容"],
     ["移动 R1 到 22,12", "移动 R1 到 22,12"],
     ["生成 LED 练习板", "画一个 LED 指示灯练习板"],
@@ -44,7 +49,7 @@ export function PcbStudio({ templates, initial }: { templates:Template[]; initia
     window.addEventListener("keydown",key);
     return ()=>window.removeEventListener("keydown",key);
   });
-  useEffect(()=>{setPlanned(undefined);},[revision]);
+  useEffect(()=>{setPlanned(undefined);setCommandError("");},[revision,sheet,hardware]);
   useEffect(()=>{
     function focus() { setSheet(false); requestAnimationFrame(()=>document.getElementById("pcb-command")?.focus()); }
     window.addEventListener("pcb-assistant",focus);
@@ -54,10 +59,17 @@ export function PcbStudio({ templates, initial }: { templates:Template[]; initia
     setTool("select");
     select({});
     setPlanned(undefined);
+    setCommandError("");
   }
-  function prepare(input:Record<string,unknown>) {
-    try { setPlanned({...preview(input),revision}); notify(""); }
-    catch(e) { setPlanned(undefined); notify(reason(e)); }
+  function prepare(input:Record<string,unknown>, loose=false) {
+    try {
+      setPlanned({...preview(input),revision,loose});
+      setCommandError("");
+      notify("");
+    } catch(e) {
+      if (!loose) setPlanned(undefined);
+      setCommandError(reason(e));
+    }
   }
   async function load(list: File[]) {
     if (!list.length) return;
@@ -105,14 +117,14 @@ export function PcbStudio({ templates, initial }: { templates:Template[]; initia
       </div>
     </header>
     <div className="pcb-status" role="status">
-      <span>{busy?"导入中…":studio.status}</span>
-      <div>{studio.message || (initial && template ? "已选中图鉴模板 "+template.name+"，点「生成布局」开始练习。" :
+      <span>{busy?"导入中…":planned?"预览中":studio.status}</span>
+      <div>{planned ? "画板显示预览效果，点击「应用修改」后才会保存。" : studio.message || (initial && template ? "已选中图鉴模板 "+template.name+"，点「生成布局」开始练习。" :
         "支持嘉立创 EDA 标准版 PCB 源码、练习工程和手册 JSON，可同时导入 PDF。")}</div>
       {studio.message && <button aria-label="关闭提示" onClick={()=>notify("")}><X size={14}/></button>}
     </div>
     {sheet ? <PcbSheet doc={doc} commit={commit} notify={notify} importPdf={()=>pdf.current?.click()}/> :
     <>
-      <div className="pcb-work">
+      <div className="pcb-work" inert={!!planned}>
         <aside className="pcb-side pcb-library">
           <div className="pcb-templates">
             <h3>硬件模板</h3>
@@ -141,19 +153,23 @@ export function PcbStudio({ templates, initial }: { templates:Template[]; initia
             </button>)}
           </div>
         </aside>
-        <PcbCanvas board={doc.board} revision={revision} tool={tool} setTool={setTool} select={select} selection={studio.selection} run={run}/>
-        <PcbInspector studio={studio}/>
+        <PcbCanvas board={shown.doc.board} revision={revision} tool={tool} setTool={setTool} select={select}
+          selection={shown.selection} run={run} previewing={!!planned} cancelPreview={()=>setPlanned(undefined)}/>
+        <PcbInspector studio={shown}/>
       </div>
       <div className="pcb-command">
         <form onSubmit={e=>{e.preventDefault();prepare({text:command});}}>
           <Sparkles size={18}/><strong>绘图助手</strong>
           <input id="pcb-command" aria-label="中文绘图指令" value={command} maxLength={1600} autoComplete="off"
-            onChange={e=>{setCommand(e.target.value);setPlanned(undefined);}}
-            placeholder="试试「在 24,18 放一个电容」或「旋转 R1 90度」"/>
+            onChange={e=>{setCommand(e.target.value);setPlanned(undefined);setCommandError("");}}
+            placeholder="试试「在 J1 和 R1 之间放一个电阻」或「在 R1 下方放一个电容」"/>
           <button type="submit" className="pcb-primary" disabled={!command.trim()}>预览<ChevronRight size={15}/></button>
         </form>
+        {commandError && <div role="alert" className="pcb-command-error">{commandError}</div>}
         {planned ? <div className="pcb-plan">
-          <span>{planned.changes.join(" → ")}</span>
+          <span role="status">{planned.changes.join(" → ")}</span>
+          {planned.alternative && <button onClick={()=>prepare({actions:[planned.alternative]},true)}>仅放置</button>}
+          {planned.loose && <button onClick={()=>prepare({text:command})}>改为串联</button>}
           <button onClick={()=>setPlanned(undefined)}>取消</button>
           <button className="pcb-primary" onClick={()=>{
             if (planned.revision!==revision) return notify("工程已变化，请重新预览。");

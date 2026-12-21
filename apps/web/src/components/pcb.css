@@ -90,6 +90,9 @@
 .pcb-command input { min-width:0; font-size:14px; flex:1; background:none; border:0; border-left:1px solid #252d3926; padding:4px 12px; margin-left:5px }
 .pcb-plan,.pcb-examples { border-top:1px solid var(--line); margin-top:10px; padding-top:9px }
 .pcb-plan span { flex:1; overflow-wrap:anywhere }
+.pcb-preview-flag { position:absolute; z-index:1; top:10px; left:10px; padding:5px 10px; border-radius:8px; background:var(--lime); color:#17211d; font-size:12px; font-weight:600 }
+.pcb-work[inert] { outline:2px solid #9cb951 }
+.pcb-command-error { color:#973125; margin-top:10px; overflow-wrap:anywhere; line-height:1.6 }
 .pcb-examples { flex-wrap:wrap; gap:7px; font-size:12px; color:#5a626d }
 .pcb-examples button { padding:3px 10px; border-radius:8px; background:#e9edf0; font-size:12px }
 .pcb-note { font-size:12px; color:#656c75; margin:14px 2px 0; line-height:1.6 }
@@ -141,6 +144,8 @@
   .pcb-command form { gap:4px }
   .pcb-command input { border:0; font-size:13px; margin:0; padding:5px }
   .pcb-command .pcb-primary { padding:6px 9px }
+  .pcb-plan { flex-wrap:wrap; justify-content:flex-end }
+  .pcb-plan span { flex:1 0 100%; line-height:1.6 }
   .pcb-examples { flex-wrap:nowrap; overflow:auto }
   .pcb-examples span { white-space:nowrap }
 }

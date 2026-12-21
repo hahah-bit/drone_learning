@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowUpRight, BookMarked, BookOpen, Bot, ChevronDown, CircleDot, Globe2, Library, Route, Search, Sparkles, X } from "lucide-react";
 import { shelfHref } from "@/lib/api";
+import { installSiteAgent } from "@/lib/siteAgent";
 
 const links = [
   { name: "书架", href: "/", icon: Library },
@@ -23,6 +24,8 @@ export function Workspace({ name, topics, adminUrl, children }: {
   children: React.ReactNode;
 }) {
   const path = usePathname();
+  const router = useRouter();
+  useEffect(() => installSiteAgent(href => router.push(href)), [router]);
   const params = useSearchParams();
   const [open, setOpen] = useState(false);
   const search = useRef<HTMLInputElement>(null);

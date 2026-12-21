@@ -149,7 +149,7 @@ export default async function TutorialsPage({ searchParams }: { searchParams: Pr
         ...item, links: item.links.filter(visible),
         parts: item.parts.map(part => ({ ...part, links: part.links.filter(visible) })),
       }));
-      return <HardwareShelf key={book.id} name={book.name} items={items}
+      return <HardwareShelf key={book.id + ":" + first(sp.hardware)} name={book.name} items={items}
         back={shelfHref(book.tags.includes(topic) ? topic : "")} initial={first(sp.hardware)} />;
     }
     return <BookPage book={book} selected={selected} topic={book.tags.includes(topic) ? topic : ""}

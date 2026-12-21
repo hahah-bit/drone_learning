@@ -2,11 +2,12 @@
 // router so WebMCP and agents running in the tab use exactly the same actions.
 type Input = Record<string, unknown>;
 type PcbHandler = (name: string, input: Input) => unknown;
-let editor: PcbHandler | undefined;
+let editor: { handle:PcbHandler; beforeLeave?:()=>Promise<void> } | undefined;
 
-export function registerPcbAgent(handler: PcbHandler) {
-  editor = handler;
-  return () => { if (editor === handler) editor = undefined; };
+export function registerPcbAgent(handle: PcbHandler, beforeLeave?:()=>Promise<void>) {
+  const binding = { handle, beforeLeave };
+  editor = binding;
+  return () => { if (editor === binding) editor = undefined; };
 }
 
 const queryKeys = new Map([
@@ -179,13 +180,15 @@ export function installSiteAgent(navigate: (href: string) => void) {
           ? "/?view=design" + (input.hardware ? "&hardware=" + input.hardware : "")
           : readerHref(String(input.href));
         if (!href) throw new Error("只允许导航到展示端公开页面，请从 site_context 选择站内链接。");
+        await editor?.beforeLeave?.();
+        signal.throwIfAborted();
         navigate(href);
         return { requested: href };
       }
       default:
         if (!editor) throw new Error("请先用 pcb_open 打开在线设计，等待编辑器就绪。");
         // A caller must never get a live reference to the editor's undo history.
-        return structuredClone(await editor(name, input));
+        return structuredClone(await editor.handle(name, input));
     }
   }
 

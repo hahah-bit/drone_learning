@@ -34,7 +34,9 @@ const updated = await call("pcb_state")
 console.log(updated)
 ```
 
-如需撤销，调用 `await call("pcb_undo", { revision: updated.revision })`。若要重做，请先重新读取版本，再调用 `pcb_redo`。预览后有人改过设计导致版本冲突时，重新读取状态并检查新预览，避免直接用最新版本重试旧修改。
+如需撤销，调用 `await call("pcb_undo", { revision: updated.revision })`。若要重做，请先重新读取版本，再调用 `pcb_redo`。预览后修改设计、改选元件或切换模板都会使旧版本失效。发生冲突时，重新读取状态并检查新预览，避免直接用最新版本重试旧修改。
+
+`pcb_state` 与修改结果中的 `storage` 有三种状态。正常为 `clean`，保存中为 `saving`。如果返回 `unsaved`，修改只在本标签页生效，请提示用户先导出工程。工具会等候本地保存，保存失败时阻止自动导航。工程快照用 `pdfAttached` 标明有无 PDF，省略原件数据。
 
 ## 工具一览
 

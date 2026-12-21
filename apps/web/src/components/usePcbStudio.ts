@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { columns, practice, readProject, type Project, type Template } from "@/lib/pcb";
 import { guide, plan } from "@/lib/pcbCommands";
 import { pcbSamples } from "@/lib/pcbSamples";
@@ -12,7 +12,7 @@ function snapshot({ pdf, ...project }: Project) {
   return { ...project, pdfAttached: !!pdf };
 }
 type History = { project: Project; revision: number; past: Project[]; future: Project[] };
-type Store = { saved?: number; queue: Promise<void>; blocked: boolean };
+type Store = { saved?: number; queue: Promise<void>; blocked: boolean; dirty: boolean };
 type Request = Record<string, unknown>;
 export function reason(error: unknown) { return error instanceof Error ? error.message : "操作未完成。"; }
 
@@ -22,7 +22,14 @@ export function usePcbStudio(templates: Template[], hardware: string) {
   const current = useRef(history);
   const [message, notify] = useState("");
   const [status, setStatus] = useState("读取草稿…");
-  const storage = useRef<Store>({queue:Promise.resolve(),blocked:false});
+  const storage = useRef<Store>({queue:Promise.resolve(),blocked:false,dirty:false});
+  const contextVersion = useRef(0);
+  // Selection is part of the Agent's input but not of the PCB undo history.
+  function choose(next:Selection) {
+    if (next.part !== selection.part || next.track !== selection.track) contextVersion.current++;
+    select(next);
+  }
+  useLayoutEffect(()=>{contextVersion.current++;},[hardware,templates]);
   useEffect(()=>{
     let active = true;
     async function open() {
@@ -56,13 +63,17 @@ export function usePcbStudio(templates: Template[], hardware: string) {
     render(next);
     notify(label);
     const store = storage.current;
+    store.dirty = true;
     if (store.blocked) return;
     setStatus("正在保存…");
     store.queue = store.queue.then(async ()=>{
       if (store.blocked || current.current !== next) return;
       await saveDraft(store.saved, {id:next.revision,project:next.project});
       store.saved = next.revision;
-      if (current.current === next) setStatus("已存本机");
+      if (current.current === next) {
+        store.dirty = false;
+        setStatus("已存本机");
+      }
     }).catch(()=>{
       store.blocked = true;
       setStatus("未保存，请导出");
@@ -107,12 +118,15 @@ export function usePcbStudio(templates: Template[], hardware: string) {
     } catch (e) { notify(reason(e)); return false; }
   }
 
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     if (!history.revision) return;
-    return registerPcbAgent((name,input)=>{
-      const {project,revision,past,future} = current.current;
+    const store = storage.current;
+    const persisted = () => store.dirty ? (store.blocked ? "unsaved" : "saving") : "clean";
+    return registerPcbAgent(async (name,input)=>{
+      const {project,past,future} = current.current;
+      const revision = current.current.revision + contextVersion.current;
       if (name === "pcb_state") return {
-        revision, project:snapshot(project), guide, columns, selected:selection, hardware,
+        revision, storage:persisted(), project:snapshot(project), guide, columns, selected:selection, hardware,
         templates:[{id:"led",name:"LED 指示灯练习板"},...templates],
         samples:pcbSamples.map(({name,part,sheet})=>({name,part,pins:sheet.pins})),
         canUndo:!!past.length, canRedo:!!future.length,
@@ -125,10 +139,15 @@ export function usePcbStudio(templates: Template[], hardware: string) {
         change(doc,"Agent · "+changes.join("，"));
         select({});
       } else throw Error("未知编辑操作。");
-      return {revision:current.current.revision,project:snapshot(current.current.project)};
+      const result = {revision:current.current.revision + contextVersion.current, project:snapshot(current.current.project)};
+      await store.queue;
+      return {...result, storage:persisted()};
+    },async ()=>{
+      await store.queue;
+      if (store.dirty) throw Error("草稿尚未保存，不能自动离开。请检查保存状态并导出工程。");
     });
   },[history.revision,selection,templates,hardware]);
 
   return { doc:history.project, revision:history.revision, commit, run, preview, travel,
-    canUndo:!!history.past.length, canRedo:!!history.future.length, selection, select, message, notify, status };
+    canUndo:!!history.past.length, canRedo:!!history.future.length, selection, select:choose, message, notify, status };
 }

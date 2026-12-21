@@ -12,7 +12,7 @@ ready = 'window.droneAgent && document.querySelector(".pcb-studio[aria-busy=fals
 
 
 def check(browser):
-    page = browser.new_page(viewport={"width": 1366, "height": 900})
+    page = browser.new_context(viewport={"width": 1366, "height": 900}).new_page()
     errors = []
     page.on("pageerror", lambda err: errors.append(str(err)))
     page.set_default_timeout(15000)
@@ -59,11 +59,19 @@ def check(browser):
         }""")
         assert "site_books" in native[0] and native[1]["project"]["board"]["parts"][1]["rotation"] == 90
         print("WebMCP tools", len(native[0]))
+    page.locator('[data-part="R1"]').click()
+    old = call("pcb_plan", text="删除当前选中元件")
+    page.locator('[data-part="D1"]').click()
+    try:
+        call("pcb_apply", text="删除当前选中元件", revision=old["revision"])
+        raise AssertionError("selection changed without invalidating preview")
+    except Error as error:
+        assert "pcb_state" in str(error)
     cmd = "放置电阻 R2 在 20,19；底层连接 R2.2 和 D1.K"
     plan = call("pcb_plan", text=cmd)
     assert len(board()["parts"]) == 3 and len(plan["project"]["board"]["parts"]) == 4
     changed = call("pcb_apply", text=cmd, revision=plan["revision"])
-    assert changed["project"] == plan["project"]
+    assert changed["project"] == plan["project"] and changed["storage"] == "clean"
     try:
         call("pcb_apply", text="删除 R1", revision=plan["revision"])
         raise AssertionError("stale edit accepted")
@@ -152,6 +160,22 @@ def check(browser):
         assert page.evaluate("""()=>['.pcb-tools','.pcb-head','.reader-links','.pcb-work'].every(c=>{
             const el=document.querySelector(c);return el.scrollWidth<=el.clientWidth+1;
         })"""), width
+    expect(page.locator(".pcb-status")).to_contain_text("已存本机")
+    other = page.context.new_page()
+    other.goto(url)
+    other.wait_for_function(ready)
+    other.evaluate("""async()=>{const a=window.droneAgent; const {revision}=await a.call('pcb_state');
+        await a.call('pcb_apply',{revision,text:'命名为另一页'})}""")
+    result = call("pcb_apply", text="命名为本页", revision=state()["revision"])
+    assert result["storage"] == "unsaved"
+    try:
+        call("site_open", href="/")
+        raise AssertionError("navigated with unsaved edits")
+    except Error as error:
+        assert "导出" in str(error)
+    other.reload()
+    other.wait_for_function(ready)
+    assert other.evaluate("async()=>(await droneAgent.call('pcb_state')).project.name") == "另一页"
     assert not errors, errors
     print("responsive layout OK")
 

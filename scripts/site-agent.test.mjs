@@ -95,14 +95,19 @@ test("设计工具校验参数、传递版本，并隔离编辑器引用和失�
   assert.equal(calls[2][1].revision, 3);
   await call("pcb_undo", { revision: 4 });
   await call("pcb_redo", { revision: 5 });
+  const ai = {text:"请调整选中元件",provider:"deepseek",revision:3};
+  await call("pcb_ai_plan",ai);
+  assert.deepEqual(calls[5],["pcb_ai_plan",ai]);
   list().find(t => t.name === "pcb_apply").inputSchema.required.length = 0;
   for (const [name, input] of [
     ["pcb_apply", command], ["pcb_plan", { ...command, text: "重复指定" }],
     ["pcb_plan", { actions: Array(41).fill({}) }], ["pcb_plan", { text: "A".repeat(1601) }],
     ["pcb_plan", { actions: [] }], ["pcb_plan", { actions: [1] }], ["pcb_plan", {}],
     ["pcb_undo", { revision: "4" }], ["pcb_redo", { revision: -1 }], ["pcb_script", {}],
+    ["pcb_ai_plan",{...ai,provider:"local"}],["pcb_ai_plan",{...ai,revision:undefined}],
+    ["pcb_ai_plan",{...ai,apiKey:"no"}],["pcb_ai_plan",{...ai,...command}],
   ]) await assert.rejects(call(name, input));
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 6);
   cleanup();
   await assert.rejects(call("pcb_state"), /pcb_open/);
   dispose();
@@ -121,6 +126,7 @@ test("WebMCP 和站内接口共享执行逻辑，取消执行或卸载时中止�
   assert.equal(native.size, list().length);
   assert.equal(native.get("pcb_apply").annotations.readOnlyHint, false);
   assert.equal(native.get("pcb_plan").annotations.readOnlyHint, true);
+  assert.equal(native.get("pcb_ai_plan").annotations.readOnlyHint, false);
   assert.match((await native.get("pcb_state").execute({})).error, /pcb_open/);
   await native.get("pcb_open").execute({});
   assert.deepEqual(opened, ["/?view=design"]);

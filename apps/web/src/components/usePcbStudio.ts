@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { PcbCloud } from "@drone/api-client";
+import { draw, type DrawingRequest } from "@/lib/pcbCloud";
 import { columns, practice, readProject, type Project, type Template } from "@/lib/pcb";
 import { guide, plan } from "@/lib/pcbCommands";
 import { pcbSamples } from "@/lib/pcbSamples";
@@ -107,6 +109,13 @@ export function usePcbStudio(templates: Template[], hardware: string) {
   function preview(input: Request) {
     return plan(current.current.project,input,{templates,samples:pcbSamples,selected:selection.part,hardware});
   }
+  function version() { return current.current.revision + contextVersion.current; }
+  async function previewCloud(input:DrawingRequest) {
+    const revision = version();
+    const result = await draw({project:current.current.project, selected:selection, hardware, templates, revision},input);
+    if (revision!==version()) throw Error("画板或选择已变化，请重新预览。");
+    return result;
+  }
   function run(action: Request) {
     try {
       const result = preview({actions:[action]});
@@ -122,9 +131,10 @@ export function usePcbStudio(templates: Template[], hardware: string) {
     if (!history.revision) return;
     const store = storage.current;
     const persisted = () => store.dirty ? (store.blocked ? "unsaved" : "saving") : "clean";
-    return registerPcbAgent(async (name,input)=>{
+    const controller = new AbortController();
+    const unbind = registerPcbAgent(async (name,input,signal)=>{
       const {project,past,future} = current.current;
-      const revision = current.current.revision + contextVersion.current;
+      const revision = version();
       if (name === "pcb_state") return {
         revision, storage:persisted(), project:snapshot(project), guide, columns, selected:selection, hardware,
         templates:[{id:"led",name:"LED 指示灯练习板"},...templates],
@@ -132,6 +142,13 @@ export function usePcbStudio(templates: Template[], hardware: string) {
         canUndo:!!past.length, canRedo:!!future.length,
       };
       if (name!=="pcb_plan" && input.revision!==revision) throw Error("工程已更新，请重新读取 pcb_state 并预览。");
+      if (name==="pcb_ai_plan") {
+        const {draft,...answer} = await previewCloud({
+          provider:input.provider as PcbCloud,question:String(input.text),history:[],
+          signal:AbortSignal.any([signal,controller.signal]),
+        });
+        return {...answer,changes:draft?.changes ?? [],project:snapshot(draft?.doc ?? project)};
+      }
       if (name==="pcb_undo" || name==="pcb_redo") travel(name==="pcb_undo");
       else if (name==="pcb_plan" || name==="pcb_apply") {
         const {doc,changes} = preview(input);
@@ -146,8 +163,9 @@ export function usePcbStudio(templates: Template[], hardware: string) {
       await store.queue;
       if (store.dirty) throw Error("草稿尚未保存，不能自动离开。请检查保存状态并导出工程。");
     });
+    return ()=>{controller.abort();unbind();};
   },[history.revision,selection,templates,hardware]);
 
-  return { doc:history.project, revision:history.revision, commit, run, preview, travel,
+  return { doc:history.project, revision:history.revision, commit, run, preview, previewCloud, travel,
     canUndo:!!history.past.length, canRedo:!!history.future.length, selection, select:choose, message, notify, status };
 }

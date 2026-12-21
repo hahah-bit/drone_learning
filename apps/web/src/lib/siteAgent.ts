@@ -1,7 +1,7 @@
 // The reader and the PCB editor share this registry. Keep it independent of the
 // router so WebMCP and agents running in the tab use exactly the same actions.
 type Input = Record<string, unknown>;
-type PcbHandler = (name: string, input: Input) => unknown;
+type PcbHandler = (name: string, input: Input, signal:AbortSignal) => unknown;
 let editor: { handle:PcbHandler; beforeLeave?:()=>Promise<void> } | undefined;
 
 export function registerPcbAgent(handle: PcbHandler, beforeLeave?:()=>Promise<void>) {
@@ -97,6 +97,8 @@ const tools = [
     { hardware: id }, [], false),
   tool("pcb_state", "在设计页读取当前电路板、revision 与可用的绘图操作。"),
   tool("pcb_plan", "在当前板上预览修改。传入 text 或 actions 二选一。", command),
+  tool("pcb_ai_plan", "经用户同意后，将当前画板、手册表格和硬件模板送给指定云端模型生成预览，可能计费。核对结果后用返回的 actions 和 revision 调用 pcb_apply，空操作表示答疑。",
+    { text:command.text, provider:{type:"string",enum:["deepseek","openai"]}, revision }, ["text","provider","revision"], false),
   tool("pcb_apply", "应用已核对的修改。传入 text 或 actions 二选一，以及预览时的 revision。",
     { ...command, revision }, ["revision"], false),
   tool("pcb_undo", "撤销当前电路板上一步修改。", { revision }, ["revision"], false),
@@ -188,7 +190,7 @@ export function installSiteAgent(navigate: (href: string) => void) {
       default:
         if (!editor) throw new Error("请先用 pcb_open 打开在线设计，等待编辑器就绪。");
         // A caller must never get a live reference to the editor's undo history.
-        return structuredClone(await editor.handle(name, input));
+        return structuredClone(await editor.handle(name, input, signal));
     }
   }
 

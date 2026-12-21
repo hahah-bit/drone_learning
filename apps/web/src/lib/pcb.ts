@@ -1,15 +1,10 @@
-export type Point = { x: number; y: number };
-export type Pad = Point & { num: string; name: string };
-export type Part = Point & { ref: string; value: string; rotation: number; pads: Pad[] };
-export type Track = { id: string; layer: "top" | "bottom"; width: number; points: Point[]; net: string };
-export type Board = { width: number; height: number; parts: Part[]; tracks: Track[] };
-export type Sheet = { params: string[][]; pins: string[][]; electrical: string[][] };
+import type { PcbPoint as Point, PcbPart as Part, PcbPad as Pad, PcbTrack as Track,
+  PcbBoard as Board, SheetData as Sheet, PcbProject, PcbTemplate } from "@drone/api-client";
+export type { Point, Part, Pad, Track, Board, Sheet };
 export type PcbSample = { name: string; vendor: string; part: string; productUrl: string;
   pdfUrl: string; pages: string; sheet: Sheet };
-export type Project = { schema: 1; name: string; board: Board; sheet: Sheet; source: string;
-  pdf?: { name: string; data: string } };
-export type Template = { id: string; name: string; specs: { label: string; value: string }[];
-  parts: (Point & { name: string; icon: string })[] };
+export type Project = PcbProject & { schema: 1; pdf?: { name: string; data: string } };
+export type Template = Required<Omit<PcbTemplate, "layout">>;
 
 export const columns = {
   params: ["参数", "值", "单位 / 说明"], pins: ["脚号", "名称", "类型", "功能"],

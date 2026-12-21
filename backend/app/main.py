@@ -17,7 +17,7 @@ from app.core.errors import ApiError, error_payload
 from app.deps import get_db
 from app.routers import (
     admin_boards, admin_content, admin_media, admin_misc, admin_resources, admin_sag2, assemblies, assembly_chat, auth, flows,
-    hardware, public,
+    hardware, pcb_chat, public,
 )
 
 
@@ -153,6 +153,7 @@ def create_app(
     app.include_router(hardware.router)
     app.include_router(assemblies.router)
     app.include_router(assembly_chat.router)
+    app.include_router(pcb_chat.router)
 
     return app
 

@@ -24,6 +24,43 @@ export async function api<T = any>(path: string, init: RequestInit = {}): Promis
 export const apiJson = <T = any>(path: string, method: string, body?: unknown, extraHeaders?: Record<string, string>) =>
   api<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: extraHeaders });
 
+export type PcbCloud = "deepseek" | "openai";
+export type PcbProvider = { id:PcbCloud; model:string; configured:boolean };
+export type PcbPoint = { x:number; y:number };
+export type PcbPad = PcbPoint & { num:string; name:string };
+export type PcbPart = PcbPoint & { ref:string; value:string; rotation:number; pads:PcbPad[] };
+export type PcbTrack = { id:string; layer:"top"|"bottom"; width:number; points:PcbPoint[]; net:string };
+export type PcbBoard = { width:number; height:number; parts:PcbPart[]; tracks:PcbTrack[] };
+export type SheetData = { params:string[][]; pins:string[][]; electrical:string[][] };
+export type PcbProject = { name:string; board:PcbBoard; sheet:SheetData; source:string };
+export type PcbTemplate = { id:string; name:string; specs?:{label:string; value:string}[];
+  parts?:(PcbPoint & {name:string; icon:string})[]; layout?:PcbBoard };
+export type PcbTurn = { question:string; summary:string; changes:string[] };
+export interface PcbRequest {
+  provider:PcbCloud; revision:number; question:string; project:PcbProject; hardware:string;
+  templates:PcbTemplate[]; selected:{part?:string; track?:string};
+  samples:{part:string; name:string; pins:string[][]}[]; history:PcbTurn[]; feedback?:string;
+}
+export type PcbAction =
+  | { op:"new"|"resize"; width:number; height:number; name?:string }
+  | { op:"template"|"unroute"; id:string }
+  | { op:"rename"; name:string }
+  | { op:"place"; kind:"resistor"|"capacitor"|"led"|"header"|"chip"|"pad";
+      ref?:string; value?:string; pins?:string[]; x?:number; y?:number; anchor?:string;
+      side?:"left"|"right"|"above"|"below"; distance?:number; between?:[string,string]; wiring?:"auto"|"none"|"series" }
+  | { op:"move"; ref:string; x:number; y:number }
+  | { op:"rotate"; ref:string; degrees:number }
+  | { op:"value"; ref:string; value:string }
+  | { op:"remove"; ref:string }
+  | (({ op:"connect"; from:string; to:string } | { op:"trace"; points:PcbPoint[] }) &
+      { layer?:"top"|"bottom"; width?:number; net?:string })
+  | { op:"sample"; part:string }
+  | { op:"sheet"; sheet:SheetData }
+  | { op:"row"; section:keyof SheetData; cells:string[] };
+export interface PcbResponse {
+  provider:PcbCloud; model:string; revision:number; summary:string; actions:PcbAction[];
+}
+
 export interface PublicDocument {
   slug: string; type: string; title: string; summary?: string; body_md?: string;
   tags: string[]; chapter_id?: string; cover_asset_id?: string;

@@ -4549,6 +4549,68 @@
      }
     }
    }
+  },
+  "/api/v1/public/pcb/providers": {
+   "get": {
+    "tags": [
+     "pcb"
+    ],
+    "summary": "Providers",
+    "operationId": "providers_api_v1_public_pcb_providers_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PcbProviders"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/pcb/plan": {
+   "post": {
+    "tags": [
+     "pcb"
+    ],
+    "summary": "Plan",
+    "operationId": "plan_api_v1_admin_pcb_plan_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PcbRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PcbResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -9098,6 +9160,661 @@
     ],
     "title": "PasswordChangeRequest"
    },
+   "PcbBoard": {
+    "properties": {
+     "width": {
+      "type": "number",
+      "maximum": 500.0,
+      "minimum": 5.0,
+      "title": "Width"
+     },
+     "height": {
+      "type": "number",
+      "maximum": 500.0,
+      "minimum": 5.0,
+      "title": "Height"
+     },
+     "parts": {
+      "items": {
+       "$ref": "#/components/schemas/PcbPart"
+      },
+      "type": "array",
+      "maxItems": 300,
+      "title": "Parts"
+     },
+     "tracks": {
+      "items": {
+       "$ref": "#/components/schemas/PcbTrack"
+      },
+      "type": "array",
+      "maxItems": 2000,
+      "title": "Tracks"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "width",
+     "height",
+     "parts",
+     "tracks"
+    ],
+    "title": "PcbBoard"
+   },
+   "PcbMark": {
+    "properties": {
+     "x": {
+      "type": "number",
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "title": "Y"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Name"
+     },
+     "icon": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Icon"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "x",
+     "y",
+     "name",
+     "icon"
+    ],
+    "title": "PcbMark"
+   },
+   "PcbPad": {
+    "properties": {
+     "x": {
+      "type": "number",
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "title": "Y"
+     },
+     "num": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Num"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Name"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "x",
+     "y",
+     "num",
+     "name"
+    ],
+    "title": "PcbPad"
+   },
+   "PcbPart": {
+    "properties": {
+     "x": {
+      "type": "number",
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "title": "Y"
+     },
+     "ref": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Ref"
+     },
+     "value": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Value"
+     },
+     "rotation": {
+      "type": "number",
+      "title": "Rotation"
+     },
+     "pads": {
+      "items": {
+       "$ref": "#/components/schemas/PcbPad"
+      },
+      "type": "array",
+      "maxItems": 256,
+      "minItems": 1,
+      "title": "Pads"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "x",
+     "y",
+     "ref",
+     "value",
+     "rotation",
+     "pads"
+    ],
+    "title": "PcbPart"
+   },
+   "PcbPoint": {
+    "properties": {
+     "x": {
+      "type": "number",
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "title": "Y"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "x",
+     "y"
+    ],
+    "title": "PcbPoint"
+   },
+   "PcbProject": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Name"
+     },
+     "board": {
+      "$ref": "#/components/schemas/PcbBoard"
+     },
+     "source": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Source"
+     },
+     "sheet": {
+      "$ref": "#/components/schemas/SheetData"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "name",
+     "board",
+     "source",
+     "sheet"
+    ],
+    "title": "PcbProject"
+   },
+   "PcbProvider": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "enum": [
+       "deepseek",
+       "openai"
+      ],
+      "title": "Id"
+     },
+     "model": {
+      "type": "string",
+      "title": "Model"
+     },
+     "configured": {
+      "type": "boolean",
+      "title": "Configured"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "model",
+     "configured"
+    ],
+    "title": "PcbProvider"
+   },
+   "PcbProviders": {
+    "properties": {
+     "providers": {
+      "items": {
+       "$ref": "#/components/schemas/PcbProvider"
+      },
+      "type": "array",
+      "title": "Providers"
+     }
+    },
+    "type": "object",
+    "required": [
+     "providers"
+    ],
+    "title": "PcbProviders"
+   },
+   "PcbRequest": {
+    "properties": {
+     "provider": {
+      "type": "string",
+      "enum": [
+       "deepseek",
+       "openai"
+      ],
+      "title": "Provider"
+     },
+     "revision": {
+      "type": "integer",
+      "maximum": 9007199254740991.0,
+      "minimum": 0.0,
+      "title": "Revision"
+     },
+     "question": {
+      "type": "string",
+      "maxLength": 1600,
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Question"
+     },
+     "project": {
+      "$ref": "#/components/schemas/PcbProject"
+     },
+     "hardware": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Hardware"
+     },
+     "templates": {
+      "items": {
+       "$ref": "#/components/schemas/PcbTemplate"
+      },
+      "type": "array",
+      "title": "Templates"
+     },
+     "selected": {
+      "$ref": "#/components/schemas/PcbSelection"
+     },
+     "samples": {
+      "items": {
+       "$ref": "#/components/schemas/PcbSample"
+      },
+      "type": "array",
+      "title": "Samples"
+     },
+     "history": {
+      "items": {
+       "$ref": "#/components/schemas/PcbTurn"
+      },
+      "type": "array",
+      "maxItems": 4,
+      "title": "History"
+     },
+     "feedback": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 4000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Feedback"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "provider",
+     "revision",
+     "question",
+     "project",
+     "hardware",
+     "templates",
+     "selected",
+     "samples"
+    ],
+    "title": "PcbRequest"
+   },
+   "PcbResponse": {
+    "properties": {
+     "summary": {
+      "type": "string",
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Summary"
+     },
+     "actions": {
+      "items": {
+       "oneOf": [
+        {
+         "$ref": "#/components/schemas/_New"
+        },
+        {
+         "$ref": "#/components/schemas/_Resize"
+        },
+        {
+         "$ref": "#/components/schemas/_Template"
+        },
+        {
+         "$ref": "#/components/schemas/_Rename"
+        },
+        {
+         "$ref": "#/components/schemas/_Place"
+        },
+        {
+         "$ref": "#/components/schemas/_Move"
+        },
+        {
+         "$ref": "#/components/schemas/_Rotate"
+        },
+        {
+         "$ref": "#/components/schemas/_Value"
+        },
+        {
+         "$ref": "#/components/schemas/_Remove"
+        },
+        {
+         "$ref": "#/components/schemas/_Unroute"
+        },
+        {
+         "$ref": "#/components/schemas/_Connect"
+        },
+        {
+         "$ref": "#/components/schemas/_Trace"
+        },
+        {
+         "$ref": "#/components/schemas/_Sample"
+        },
+        {
+         "$ref": "#/components/schemas/_ReplaceSheet"
+        },
+        {
+         "$ref": "#/components/schemas/_Row"
+        }
+       ],
+       "discriminator": {
+        "propertyName": "op",
+        "mapping": {
+         "connect": "#/components/schemas/_Connect",
+         "move": "#/components/schemas/_Move",
+         "new": "#/components/schemas/_New",
+         "place": "#/components/schemas/_Place",
+         "remove": "#/components/schemas/_Remove",
+         "rename": "#/components/schemas/_Rename",
+         "resize": "#/components/schemas/_Resize",
+         "rotate": "#/components/schemas/_Rotate",
+         "row": "#/components/schemas/_Row",
+         "sample": "#/components/schemas/_Sample",
+         "sheet": "#/components/schemas/_ReplaceSheet",
+         "template": "#/components/schemas/_Template",
+         "trace": "#/components/schemas/_Trace",
+         "unroute": "#/components/schemas/_Unroute",
+         "value": "#/components/schemas/_Value"
+        }
+       }
+      },
+      "type": "array",
+      "maxItems": 40,
+      "title": "Actions"
+     },
+     "provider": {
+      "type": "string",
+      "enum": [
+       "deepseek",
+       "openai"
+      ],
+      "title": "Provider"
+     },
+     "revision": {
+      "type": "integer",
+      "title": "Revision"
+     },
+     "model": {
+      "type": "string",
+      "title": "Model"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "summary",
+     "actions",
+     "provider",
+     "revision",
+     "model"
+    ],
+    "title": "PcbResponse"
+   },
+   "PcbSample": {
+    "properties": {
+     "part": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Part"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Name"
+     },
+     "pins": {
+      "items": {
+       "items": {
+        "type": "string",
+        "maxLength": 600
+       },
+       "type": "array"
+      },
+      "type": "array",
+      "title": "Pins"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "part",
+     "name",
+     "pins"
+    ],
+    "title": "PcbSample"
+   },
+   "PcbSelection": {
+    "properties": {
+     "part": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 600
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Part"
+     },
+     "track": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 600
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Track"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "PcbSelection"
+   },
+   "PcbSpec": {
+    "properties": {
+     "label": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Label"
+     },
+     "value": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Value"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "label",
+     "value"
+    ],
+    "title": "PcbSpec"
+   },
+   "PcbTemplate": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Name"
+     },
+     "specs": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/PcbSpec"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Specs"
+     },
+     "parts": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/PcbMark"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parts"
+     },
+     "layout": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PcbBoard"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "name"
+    ],
+    "title": "PcbTemplate"
+   },
+   "PcbTrack": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Id"
+     },
+     "net": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Net"
+     },
+     "layer": {
+      "type": "string",
+      "enum": [
+       "top",
+       "bottom"
+      ],
+      "title": "Layer"
+     },
+     "width": {
+      "type": "number",
+      "title": "Width"
+     },
+     "points": {
+      "items": {
+       "$ref": "#/components/schemas/PcbPoint"
+      },
+      "type": "array",
+      "maxItems": 512,
+      "minItems": 2,
+      "title": "Points"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "net",
+     "layer",
+     "width",
+     "points"
+    ],
+    "title": "PcbTrack"
+   },
+   "PcbTurn": {
+    "properties": {
+     "question": {
+      "type": "string",
+      "maxLength": 1600,
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Question"
+     },
+     "summary": {
+      "type": "string",
+      "maxLength": 1000,
+      "title": "Summary"
+     },
+     "changes": {
+      "items": {
+       "type": "string",
+       "maxLength": 600
+      },
+      "type": "array",
+      "maxItems": 40,
+      "title": "Changes"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "question",
+     "summary",
+     "changes"
+    ],
+    "title": "PcbTurn"
+   },
    "PriorityColors": {
     "properties": {
      "urgent": {
@@ -10154,6 +10871,60 @@
      "title"
     ],
     "title": "Section"
+   },
+   "SheetData": {
+    "properties": {
+     "params": {
+      "items": {
+       "items": {
+        "type": "string",
+        "maxLength": 600
+       },
+       "type": "array",
+       "maxItems": 3,
+       "minItems": 3
+      },
+      "type": "array",
+      "maxItems": 512,
+      "title": "Params"
+     },
+     "pins": {
+      "items": {
+       "items": {
+        "type": "string",
+        "maxLength": 600
+       },
+       "type": "array",
+       "maxItems": 4,
+       "minItems": 4
+      },
+      "type": "array",
+      "maxItems": 512,
+      "title": "Pins"
+     },
+     "electrical": {
+      "items": {
+       "items": {
+        "type": "string",
+        "maxLength": 600
+       },
+       "type": "array",
+       "maxItems": 6,
+       "minItems": 6
+      },
+      "type": "array",
+      "maxItems": 512,
+      "title": "Electrical"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "params",
+     "pins",
+     "electrical"
+    ],
+    "title": "SheetData"
    },
    "SiteSettingsOut": {
     "properties": {
@@ -11340,6 +12111,666 @@
      "url"
     ],
     "title": "WebRequest"
+   },
+   "_Connect": {
+    "properties": {
+     "layer": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "top",
+         "bottom"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Layer"
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 10.0,
+        "minimum": 0.05
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Width"
+     },
+     "net": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 100
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Net"
+     },
+     "op": {
+      "type": "string",
+      "const": "connect",
+      "title": "Op"
+     },
+     "from": {
+      "type": "string",
+      "maxLength": 160,
+      "minLength": 1,
+      "title": "From"
+     },
+     "to": {
+      "type": "string",
+      "maxLength": 160,
+      "minLength": 1,
+      "title": "To"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "op",
+     "from",
+     "to"
+    ],
+    "title": "_Connect"
+   },
+   "_Move": {
+    "properties": {
+     "x": {
+      "type": "number",
+      "maximum": 500.0,
+      "minimum": 0.0,
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "maximum": 500.0,
+      "minimum": 0.0,
+      "title": "Y"
+     },
+     "op": {
+      "type": "string",
+      "const": "move",
+      "title": "Op"
+     },
+     "ref": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "title": "Ref"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "x",
+     "y",
+     "op",
+     "ref"
+    ],
+    "title": "_Move"
+   },
+   "_New": {
+    "properties": {
+     "op": {
+      "type": "string",
+      "const": "new",
+      "title": "Op"
+     },
+     "width": {
+      "type": "number",
+      "maximum": 500.0,
+      "minimum": 5.0,
+      "title": "Width"
+     },
+     "height": {
+      "type": "number",
+      "maximum": 500.0,
+      "minimum": 5.0,
+      "title": "Height"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "op",
+     "width",
+     "height"
+    ],
+    "title": "_New"
+   },
+   "_Place": {
+    "properties": {
+     "op": {
+      "type": "string",
+      "const": "place",
+      "title": "Op"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "resistor",
+       "capacitor",
+       "led",
+       "header",
+       "chip",
+       "pad"
+      ],
+      "title": "Kind"
+     },
+     "ref": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 32,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ref"
+     },
+     "value": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Value"
+     },
+     "pins": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 100,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 256,
+        "minItems": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pins"
+     },
+     "x": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 500.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "X"
+     },
+     "y": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 500.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Y"
+     },
+     "anchor": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 32,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Anchor"
+     },
+     "side": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "left",
+         "right",
+         "above",
+         "below"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Side"
+     },
+     "distance": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 500.0,
+        "exclusiveMinimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Distance"
+     },
+     "between": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "maxLength": 32,
+         "minLength": 1
+        },
+        "type": "array",
+        "maxItems": 2,
+        "minItems": 2
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Between"
+     },
+     "wiring": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "auto",
+         "none",
+         "series"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Wiring"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "op",
+     "kind"
+    ],
+    "title": "_Place"
+   },
+   "_Point": {
+    "properties": {
+     "x": {
+      "type": "number",
+      "maximum": 500.0,
+      "minimum": 0.0,
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "maximum": 500.0,
+      "minimum": 0.0,
+      "title": "Y"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "x",
+     "y"
+    ],
+    "title": "_Point"
+   },
+   "_Remove": {
+    "properties": {
+     "op": {
+      "type": "string",
+      "const": "remove",
+      "title": "Op"
+     },
+     "ref": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "title": "Ref"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "op",
+     "ref"
+    ],
+    "title": "_Remove"
+   },
+   "_Rename": {
+    "properties": {
+     "op": {
+      "type": "string",
+      "const": "rename",
+      "title": "Op"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 160,
+      "minLength": 1,
+      "title": "Name"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "op",
+     "name"
+    ],
+    "title": "_Rename"
+   },
+   "_ReplaceSheet": {
+    "properties": {
+     "op": {
+      "type": "string",
+      "const": "sheet",
+      "title": "Op"
+     },
+     "sheet": {
+      "$ref": "#/components/schemas/SheetData"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "op",
+     "sheet"
+    ],
+    "title": "_ReplaceSheet"
+   },
+   "_Resize": {
+    "properties": {
+     "op": {
+      "type": "string",
+      "const": "resize",
+      "title": "Op"
+     },
+     "width": {
+      "type": "number",
+      "maximum": 500.0,
+      "minimum": 5.0,
+      "title": "Width"
+     },
+     "height": {
+      "type": "number",
+      "maximum": 500.0,
+      "minimum": 5.0,
+      "title": "Height"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "op",
+     "width",
+     "height"
+    ],
+    "title": "_Resize"
+   },
+   "_Rotate": {
+    "properties": {
+     "op": {
+      "type": "string",
+      "const": "rotate",
+      "title": "Op"
+     },
+     "ref": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "title": "Ref"
+     },
+     "degrees": {
+      "type": "number",
+      "title": "Degrees"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "op",
+     "ref",
+     "degrees"
+    ],
+    "title": "_Rotate"
+   },
+   "_Row": {
+    "properties": {
+     "op": {
+      "type": "string",
+      "const": "row",
+      "title": "Op"
+     },
+     "section": {
+      "type": "string",
+      "enum": [
+       "params",
+       "pins",
+       "electrical"
+      ],
+      "title": "Section"
+     },
+     "cells": {
+      "items": {
+       "type": "string",
+       "maxLength": 600
+      },
+      "type": "array",
+      "maxItems": 6,
+      "minItems": 3,
+      "title": "Cells"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "op",
+     "section",
+     "cells"
+    ],
+    "title": "_Row"
+   },
+   "_Sample": {
+    "properties": {
+     "op": {
+      "type": "string",
+      "const": "sample",
+      "title": "Op"
+     },
+     "part": {
+      "type": "string",
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Part"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "op",
+     "part"
+    ],
+    "title": "_Sample"
+   },
+   "_Template": {
+    "properties": {
+     "op": {
+      "type": "string",
+      "const": "template",
+      "title": "Op"
+     },
+     "id": {
+      "type": "string",
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Id"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "op",
+     "id"
+    ],
+    "title": "_Template"
+   },
+   "_Trace": {
+    "properties": {
+     "layer": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "top",
+         "bottom"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Layer"
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 10.0,
+        "minimum": 0.05
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Width"
+     },
+     "net": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 100
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Net"
+     },
+     "op": {
+      "type": "string",
+      "const": "trace",
+      "title": "Op"
+     },
+     "points": {
+      "items": {
+       "$ref": "#/components/schemas/_Point"
+      },
+      "type": "array",
+      "maxItems": 512,
+      "minItems": 2,
+      "title": "Points"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "op",
+     "points"
+    ],
+    "title": "_Trace"
+   },
+   "_Unroute": {
+    "properties": {
+     "op": {
+      "type": "string",
+      "const": "unroute",
+      "title": "Op"
+     },
+     "id": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Id"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "op",
+     "id"
+    ],
+    "title": "_Unroute"
+   },
+   "_Value": {
+    "properties": {
+     "op": {
+      "type": "string",
+      "const": "value",
+      "title": "Op"
+     },
+     "ref": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "title": "Ref"
+     },
+     "value": {
+      "type": "string",
+      "maxLength": 160,
+      "minLength": 1,
+      "title": "Value"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "op",
+     "ref",
+     "value"
+    ],
+    "title": "_Value"
    }
   }
  }

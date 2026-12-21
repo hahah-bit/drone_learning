@@ -1,4 +1,6 @@
 """Headless smoke test against a running web app and its public API. Uses an isolated browser context."""
+import argparse
+import copy
 import json
 import math
 import os
@@ -10,6 +12,74 @@ base = os.environ.get("PCB_WEB_URL", "http://localhost:3000").rstrip("/")
 url = base + "/?view=design"
 pdf = Path(__file__).resolve().parents[1] / "media" / "C51118.pdf"
 ready = 'window.droneAgent && document.querySelector(".pcb-studio[aria-busy=false]")'
+
+
+def check_openai(page):
+    """Opt-in live run. No request mocks, manual routing or selection hints."""
+    page.set_default_timeout(90000)
+    page.goto(url)
+    page.wait_for_function(ready)
+    models = page.get_by_label("绘图模型", exact=True)
+    expect(models.locator("option[value=openai]")).to_be_enabled(timeout=10000)
+    models.select_option("openai")
+
+    def project():
+        return page.evaluate("async () => (await droneAgent.call('pcb_state')).project")
+
+    def submit(question):
+        before = project()
+        page.locator("#pcb-command").fill(question)
+        with page.expect_response("**/api/v1/admin/pcb/plan") as pending:
+            page.get_by_role("button", name="预览", exact=True).click()
+        response = pending.value
+        sent, result = response.request.post_data_json, response.json()
+        assert response.ok, (response.status, result.get("code"))
+        assert sent["provider"] == result["provider"] == "openai"
+        assert sent["question"] == question and sent["project"]["board"] == before["board"]
+        assert not sent["selected"].get("part") and not sent["selected"].get("track")
+        assert result["actions"], result["summary"]
+        apply = page.get_by_role("button", name="应用修改", exact=True)
+        expect(apply).to_be_visible(timeout=90000)
+        assert project() == before
+        apply.click()
+        expect(page.locator(".pcb-status")).to_contain_text("已存本机")
+        print(result["model"], question, result["actions"])
+        return project(), sent["history"]
+
+    initial = project()["board"]
+    assert {p["ref"] for p in initial["parts"]} == {"J1", "R1", "D1"}
+    first = "在j1和r1之间放一个电阻"
+    inserted, history = submit(first)
+    board = inserted["board"]
+    assert not history and len(board["parts"]) == 4 and len(board["tracks"]) == 4
+    assert all(p in board["parts"] for p in initial["parts"])
+    assert all(t in board["tracks"] for t in initial["tracks"][1:])
+    added = next(p for p in board["parts"] if p not in initial["parts"])
+    assert added["ref"].startswith("R") and len(added["pads"]) == 2
+    angle = math.radians(added["rotation"])
+    pads = {(round(added["x"] + p["x"]*math.cos(angle) - p["y"]*math.sin(angle), 5),
+             round(added["y"] + p["x"]*math.sin(angle) + p["y"]*math.cos(angle), 5)) for p in added["pads"]}
+    original = initial["tracks"][0]["points"]
+    ends = {(p["x"], p["y"]) for p in (original[0], original[-1])}
+    split = [t for t in board["tracks"] if t not in initial["tracks"][1:]]
+    assert split[0]["net"] != split[1]["net"]
+    for line in split:
+        points = line["points"]
+        pair = {(p["x"], p["y"]) for p in (points[0], points[-1])}
+        assert len(pair & ends) == len(pair & pads) == 1
+        ends -= pair
+        pads -= pair
+    assert not ends and not pads
+
+    revised, history = submit("把刚才那颗改成330欧")
+    assert history[-1]["question"] == first and added["ref"] in str(history[-1]["changes"])
+    expected = copy.deepcopy(inserted)
+    resistor = next(p for p in expected["board"]["parts"] if p["ref"] == added["ref"])
+    value = next(p["value"] for p in revised["board"]["parts"] if p["ref"] == added["ref"])
+    assert value != resistor["value"] and value.replace(" ", "") in {"330Ω", "330欧", "330欧姆", "330R"}
+    resistor["value"] = value
+    assert revised == expected, "The follow-up must change only the new resistor's value"
+    print("OpenAI series insertion, pad connections and contextual edit OK")
 
 
 def check(browser):
@@ -336,9 +406,15 @@ def check(browser):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--live-openai", action="store_true", help="仅运行真实 OpenAI 两轮绘图测试，会产生 API 费用")
+    args = parser.parse_args()
     with sync_playwright() as pw:
         chrome = pw.chromium.launch(channel="chrome", headless=True, args=["--enable-experimental-web-platform-features"])
         try:
-            check(chrome)
+            if args.live_openai:
+                check_openai(chrome.new_page(service_workers="block"))
+            else:
+                check(chrome)
         finally:
             chrome.close()

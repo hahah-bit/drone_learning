@@ -75,6 +75,8 @@ Windows 推荐 WSL2。端口为 web 3000、admin 5173 和 api 8000。管理端�
 
 在项目根目录用 Node.js 24 运行 `node --test scripts/pcb*.test.mjs scripts/site-agent.test.mjs`。启动公开 API 和展示端后，可在装有 Python Playwright 和 Chrome 的环境运行 `python scripts/pcb-e2e.py`。该脚本使用隔离的无头浏览器，默认连接 `http://localhost:3000`，可用 `PCB_WEB_URL` 指定测试站点。
 
+默认浏览器测试模拟云端响应。显式运行 `python scripts/pcb-e2e.py --live-openai` 会通过后台调用真实 OpenAI，产生 API 费用。测试在全新的 LED 练习板上连续输入两轮指令，核对串联走线的焊盘端点，再检查第二轮是否只修改新电阻的阻值。运行环境需能在新浏览器会话中取得绘图权限。
+
 ## 管理端的无人机组装
 
 进入 `/admin/assembly`。组装方案在管理员之间共享，保存的是硬件书条目 ID、数量、整组位置、旋转角和设计备注。可新建、切换、保存和删除方案。不同管理员同时改同一方案时，后保存的一方可重新载入，或把当前修改另存为新方案。页面和接口沿用现有管理端访问控制。网关模式下需同时保护 `/admin/`、`/api/v1/admin/` 和 `/api/v1/auth/`。

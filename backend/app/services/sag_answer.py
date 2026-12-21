@@ -550,6 +550,28 @@ def _assemble(request: Question, evidence: list[Evidence], content: str, model: 
     )
 
 
+def json_completion(provider: Provider, model: str, key: str, messages: list[dict[str, str]],
+                    *, thinking: Thinking = "fast", draft: bool = False) -> httpx.Response:
+    """The knowledge, assembly and PCB assistants share the same provider transport."""
+    reason = thinking != "fast"
+    if provider == "deepseek":
+        options = {"thinking": {"type": "enabled" if reason else "disabled"}, "max_tokens": 12000 if reason else 2800}
+        if reason:
+            options["reasoning_effort"] = "max" if thinking == "continuous" and not draft else "high"
+    else:
+        options = {"max_completion_tokens": 12000 if reason else 5000}
+        if reason:
+            options["reasoning_effort"] = "high"
+    response = httpx.post(
+        ENDPOINTS[provider],
+        headers={"Authorization": f"Bearer {key}"},
+        json={"model": model, "messages": messages, "response_format": {"type": "json_object"}, **options},
+        timeout=httpx.Timeout(120 if reason else 35, connect=8), follow_redirects=False,
+    )
+    response.raise_for_status()
+    return response
+
+
 def model_answer(request: Question, evidence: list[Evidence], model: str, key: str, *,
                  tick: Callable[[str], None], draft: str = "", guidance: str = "") -> Answer:
     # Citation numbers are local to each turn, so keep them out of the next turn's context.
@@ -584,26 +606,12 @@ def model_answer(request: Question, evidence: list[Evidence], model: str, key: s
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
     ]
     reason = request.thinking != "fast"
-    if request.provider == "deepseek":
-        options = {"thinking": {"type": "enabled" if reason else "disabled"}, "max_tokens": 12000 if reason else 2800}
-        if reason:
-            options["reasoning_effort"] = "max" if request.thinking == "continuous" and not draft else "high"
-    else:
-        options = {"max_completion_tokens": 12000 if reason else 5000}
-        if reason:
-            options["reasoning_effort"] = "high"
     tokens = 0
     # A single format repair is allowed. Never retry HTTP errors, rate limits or timeouts.
     for attempt in range(2):
         tick("重新核对回答格式与引用" if attempt else "独立复核结论与出处" if draft else
              "深度分析问题与证据" if reason else "生成回答")
-        response = httpx.post(
-            ENDPOINTS[request.provider],
-            headers={"Authorization": f"Bearer {key}"},
-            json={"model": model, "messages": messages, "response_format": {"type": "json_object"}, **options},
-            timeout=httpx.Timeout(120 if reason else 35, connect=8), follow_redirects=False,
-        )
-        response.raise_for_status()
+        response = json_completion(request.provider, model, key, messages, thinking=request.thinking, draft=bool(draft))
         try:
             data = response.json()
             choice = data["choices"][0]

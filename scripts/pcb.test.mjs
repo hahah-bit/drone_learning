@@ -35,3 +35,10 @@ test("图鉴的边角标记转换到板内，只保留公开规格", () => {
   assert.deepEqual(item.sheet.params, [["型号", "演示", "图鉴"]]);
   assert.deepEqual(item.sheet.pins, []);
 });
+test("六个重合的图鉴标注分开布局", () => {
+  const parts = Array.from({length:6},()=>({x:48,y:49,icon:"chip",name:"模块"}));
+  const {board} = fromHardware({id:"h",name:"图鉴",parts,specs:[]});
+  for (const p of board.parts) for (const q of board.parts) {
+    if (p!==q) assert.ok(Math.abs(p.x-q.x)>=11 || Math.abs(p.y-q.y)>=13);
+  }
+});

@@ -179,10 +179,20 @@ export function fromHardware(item: Template): Project {
   doc.source = "图鉴 · " + item.name + "（标注位置与焊盘仅作示意）";
   doc.sheet.params = item.specs.map(s => [s.label, s.value, "图鉴"]);
   for (const part of item.parts) {
-    const kind = part.icon === "led" ? "led" : ["power", "usb", "pins"].includes(part.icon) ? "header" : "chip";
+    const kind = part.icon === "led" ? "led" : ["power", "usb", "pins", "button"].includes(part.icon) ? "header" :
+      part.icon === "antenna" ? "pad" : "chip";
     const prefix = library.find(i => i.kind === kind)!.prefix;
-    doc.board.parts.push(makePart(kind, nextId(doc.board.parts.map(p => p.ref), prefix),
-      { x: Math.round(5 + part.x * 0.54), y: Math.round(6 + part.y * 0.32) }, part.name));
+    // Atlas callouts are points on an illustration. Keep each new footprint near
+    // its callout while leaving room for adjacent pads and reference labels.
+    const desired = { x: 6 + part.x * .52, y: 8 + part.y * .29 };
+    let best = Infinity, at = desired;
+    for (let y=8; y<=37; y++) for (let x=6; x<=58; x++) {
+      const distance = (x-desired.x)**2 + (y-desired.y)**2;
+      if (distance >= best || doc.board.parts.some(p=> Math.abs(p.x-x)<11 && Math.abs(p.y-y)<13)) continue;
+      best = distance;
+      at = {x,y};
+    }
+    doc.board.parts.push(makePart(kind, nextId(doc.board.parts.map(p => p.ref), prefix), at, part.name));
   }
   return readProject(doc);
 }

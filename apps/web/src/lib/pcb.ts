@@ -133,9 +133,11 @@ export function makePart(kind: string, ref: string, at: Point, value?: string, n
   const pads = labels.map((name, i) => {
     const left = i < n;
     const single = labels.length === 1;
+    const right = labels.length - n;
+    const row = left ? i : right < 2 ? (n - 1) / 2 : (labels.length - 1 - i) * (n - 1) / (right - 1);
     const pos = single ? { x: 0, y: 0 } : kind === "header" ?
       { x: 0, y: (i - (labels.length - 1) / 2) * 3 } :
-      { x: left ? -3 : 3, y: ((left ? i : labels.length - 1 - i) - (n - 1) / 2) * 2.54 };
+      { x: left ? -3 : 3, y: (row - (n - 1) / 2) * 2.54 };
     return { ...pos, num: String(i + 1), name };
   });
   return { ref, value: value ?? model.value, x: at.x, y: at.y, rotation: 0, pads };

@@ -1,10 +1,12 @@
 import { absolute, blank, fromHardware, library, makePart, movePart, nextId, practice, readProject, record,
   sections, type Project, type Template, type Sheet, type PcbSample, type Track } from "./pcb.ts";
+import { between, beside } from "./pcbPlacement.ts";
 
 export const guide = [
   "所有长度为 mm，原点在左上角，x 向右、y 向下。一次最多 40 步，按顺序执行。新建与模板会替换当前工程。",
   "new(width,height,name?) / template(id: led 或图鉴 id) / resize(width,height) / rename(name)",
   "place(kind: resistor|capacitor|led|header|chip|pad, x?,y?,ref?,value?,pins?:string[])",
+  "place 也可省略坐标，传 between:['J1','R1'] 和 wiring:'auto'|'none'|'series'（默认对唯一无分支直连串入电阻），或 anchor:'R1', side:'left'|'right'|'above'|'below', distance?:中心间距。",
   "move(ref,x,y) / rotate(ref,degrees 顺时针增量) / value(ref,value) / remove(ref) / unroute(id)",
   "connect(from: J1.1,to: R1.1,layer?:top|bottom,width?,net?) / trace(points:[{x,y},...],layer?,width?,net?)",
   "sample(part:商城编号) 填入三表 / sheet(sheet:{params,pins,electrical}) 替换三表 / row(section,cells:string[]) 增加一行",
@@ -58,11 +60,36 @@ function parse(text: string, ctx: Context): Action {
   if (m) return { op: "value", ref: m[1], value: m[2] };
   m = s.match(/^(?:用)?(顶层|底层)?(?:走线)?\s*(?:连接|从)?\s*([^\s]+?\.[^\s]+?)\s*(?:连接到|连接|连到|接到|到|和|接|至|与|→|->|连)\s*([^\s]+\.[^\s]+)$/i);
   if (m) return { op: "connect", from: m[2], to: m[3], layer: m[1] === "底层" ? "bottom" : "top" };
-  const xy = s.match(/(?<![\w.])[（(]?\s*(\d+(?:\.\d+)?)\s*[,， ]\s*(\d+(?:\.\d+)?)\s*[）)]?(?:mm|毫米)?/i);
-  const pos = xy ? { x: +xy[1], y: +xy[2] } : {};
-  const rest = (xy ? s.replace(xy[0], "") : s).replace(/\s+/g, "");
+  const compact = s.replace(/\s+/g,"");
+  const pair = compact.match(/(?:在|到)?([a-z][\w-]*\d)(?:和|与|跟|、|至|到)([a-z][\w-]*\d)(?:的)?(?:之间|中间|中点)/i);
+  const side = !pair && compact.match(/(?:在|到)?([a-z][\w-]*\d)的?([左右上下])(?:侧|方|边|面)?(?:(\d+(?:\.\d+)?)(?:mm|毫米))?/i);
+  let pos:Action = {}, rest = compact;
+  if (pair || side) {
+    const loose = /只放|仅放|不(?:接线|连线|布线)|保留原(?:走)?线/.test(compact);
+    const series = /串(?:联|入|接)?/.test(compact);
+    if (loose && series) throw Error("串联会改变走线。请选择串联或仅放置。");
+    if (pair) {
+      pos = {between:[pair[1],pair[2]], wiring:loose?"none":series?"series":"auto"};
+      rest = compact.replace(pair[0],"");
+    } else if (side) {
+      if (series) throw Error("请指定串联的两个元件，例如“在 J1 和 R1 之间串联一个电阻”。");
+      pos = {anchor:side[1], side:({左:"left",右:"right",上:"above",下:"below"} as Record<string,string>)[side[2]],
+        distance:side[3] ? +side[3] : undefined};
+      rest = compact.replace(side[0],"");
+    }
+    rest = rest.replace(/(?:不(?:接线|连线|布线)|保留原(?:走)?线)$/,"")
+      .replace(/^(?:只|仅|再)?(?:串联接入|串联|串接|串入|串|插入|接入|加上|加装|放入|安放|摆放|放置|放|添加|新增|加)/,"放")
+      .replace(/^(.+?)(?:放置|放|添加|插入|加到)$/,"放$1")
+      .replace(/^放(?:一?个|一?颗|一?只|一?枚)/,"放");
+  } else {
+    const xy = s.match(/(?<![\w.])[（(]?\s*(\d+(?:\.\d+)?)\s*[,， ]\s*(\d+(?:\.\d+)?)\s*[）)]?(?:mm|毫米)?/i);
+    if (xy) {
+      pos = {x:+xy[1],y:+xy[2]};
+      rest = s.replace(xy[0],"").replace(/\s+/g,"");
+    }
+  }
   m = rest.match(/^(?:移动(.+?)(?:到|至)?|(.+?)(?:移动到|移到|挪到|移至))$/);
-  if (m && xy) return { op: "move", ref: m[1] || m[2], ...pos };
+  if (m && pos.x!==undefined) return { op: "move", ref: m[1] || m[2], ...pos };
   m = rest.match(/^(?:在)?(?:放置|放|添加|加|新增)(?:一[个颗只枚])?(?:芯片)?([\w.-]+)(?:放在|到|在)?$/i);
   if (m) {
     const sample = findSample(m[1],ctx);
@@ -75,7 +102,7 @@ function parse(text: string, ctx: Context): Action {
     const title = m[1].replace(/led|发光二极管/i, "指示灯").replace("测试点", "焊盘").replace("接插件", "排针");
     return { op: "place", kind: library.find(item => item.title === title)!.kind, ref: m[2]?.toUpperCase(), ...pos };
   }
-  throw Error("无法识别「" + text.slice(0, 70) + "」。可试“放置电阻 R2 在 20,16”或“连接 J1.1 和 R1.1”。");
+  throw Error("无法识别「" + text.slice(0, 70) + "」。可试“在 J1 和 R1 之间放一个电阻”或“在 R1 下方放电容”。");
 }
 function freeSpot(doc: Project) {
   const { width, height, parts } = doc.board;
@@ -90,10 +117,14 @@ export function plan(current: Project, input: Action, ctx: Context) {
   if (input.text !== undefined) {
     const text = string(input.text);
     if (text.length > 1600) throw Error("请将指令缩短到 1600 字以内。");
-    actions = text.replace(/([0-9])，(?=\s*[0-9])/g, "$1,").split(/[；;。\n，]|,(?!\s*\d)|然后|接着/).filter(s => s.trim());
+    actions = text.replace(/([0-9])，(?=\s*[0-9])/g, "$1,")
+      .replace(/(之间|中间|中点|左侧|右侧|上方|下方)\s*[,，]\s*/g,"$1")
+      .replace(/[,，]\s*(?=不(?:接线|连线|布线)|保留原(?:走)?线)/g,"")
+      .split(/[；;。\n，]|,(?!\s*\d)|然后|接着/).filter(s => s.trim());
   }
   if (!Array.isArray(actions) || actions.length < 1 || actions.length > 40) throw Error("请提供 1 至 40 条指令。");
   let doc = current;
+  let alternative:Action | undefined;
   const changes: string[] = [];
   for (const item of actions) {
     const a = input.text === undefined ? record(item) : parse(item, ctx), b = doc.board;
@@ -134,11 +165,27 @@ export function plan(current: Project, input: Action, ctx: Context) {
         const model = library.find(i => i.kind === a.kind);
         if (!model) throw Error("请指定元件库中的类型。");
         const ref = a.ref === undefined ? nextId(b.parts.map(p => p.ref), model.prefix) : string(a.ref);
-        const at = a.x === undefined && a.y === undefined ? freeSpot(doc) : { x: number(a.x), y: number(a.y) };
+        const relative = a.between!==undefined || a.anchor!==undefined;
+        if ((relative && (a.x!==undefined || a.y!==undefined)) || (a.between!==undefined && a.anchor!==undefined))
+          throw Error("请只指定一种放置位置。");
+        const at = relative ? {x:0,y:0} : a.x === undefined && a.y === undefined ? freeSpot(doc) : { x: number(a.x), y: number(a.y) };
         if (a.pins !== undefined && (!Array.isArray(a.pins) || a.pins.length > 256)) throw Error("请检查引脚列表。");
-        const p = makePart(model.kind, ref, at, a.value === undefined ? undefined : string(a.value), a.pins?.map(string));
-        doc = { ...doc, board: { ...b, parts: [...b.parts, p] } };
-        changes.push("放置" + model.title + " " + p.ref + " (" + at.x + ", " + at.y + ")");
+        let p = makePart(model.kind, ref, at, a.value === undefined ? undefined : string(a.value), a.pins?.map(string));
+        let tracks = b.tracks, detail = "";
+        if (a.between!==undefined) {
+          if (!Array.isArray(a.between) || a.between.length!==2) throw Error("请指定两个元件位号。");
+          const first = part(a.between[0]), second = part(a.between[1]);
+          const result = between(b,p,first,second,model.kind==="resistor",a.wiring);
+          p = result.placed;
+          tracks = result.tracks;
+          detail = " · "+first.ref+" 与 "+second.ref+" 之间，"+result.detail;
+          if (result.series && actions.length===1) alternative = {...a,wiring:"none"};
+        } else if (a.anchor!==undefined) {
+          p = beside(b,p,part(a.anchor),a.side,a.distance);
+          detail = " · 仅放置，保留原走线";
+        }
+        doc = { ...doc, board: { ...b, tracks, parts: [...b.parts, p] } };
+        changes.push("放置" + model.title + " " + p.ref + "（" + p.value + "）在 (" + p.x + ", " + p.y + ")" + detail);
         break;
       }
       case "move": case "rotate": {
@@ -196,5 +243,5 @@ export function plan(current: Project, input: Action, ctx: Context) {
     doc = readProject(body);
     if (pdf) doc.pdf = pdf;
   }
-  return { doc, changes };
+  return { doc, changes, alternative };
 }

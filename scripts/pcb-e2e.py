@@ -1,5 +1,6 @@
 """Headless smoke test against a running web app and its public API. Uses an isolated browser context."""
 import json
+import math
 import os
 from pathlib import Path
 
@@ -45,6 +46,51 @@ def check(browser):
     target = next((i for i in items if i["visual"] != "quadcopter"), None)
     call("pcb_open", **({"hardware": target["id"]} if target else {}))
     page.wait_for_function(ready)
+
+    # Reproduce the user's moved LED board and lowercase Chinese command via the UI.
+    original = board()
+    page.mouse.move(*point(24, 9))
+    page.mouse.down()
+    page.mouse.move(*point(26, 8), steps=6)
+    page.mouse.up()
+    expect(page.locator(".pcb-status")).to_contain_text("已存本机")
+    before = state()
+    moved = before["project"]["board"]
+    r1 = next(p for p in moved["parts"] if p["ref"] == "R1")
+    assert (r1["x"], r1["y"]) == (26, 8)
+    page.locator("#pcb-command").fill("在j1和r1之间放一个电阻")
+    click("预览")
+    expect(page.get_by_role("button", name="应用修改", exact=True)).to_be_visible()
+    assert state() == before
+    click("应用修改")
+    inserted = board()
+    parts = {p["ref"]: p for p in inserted["parts"]}
+    assert len(inserted["parts"]) == 4 and set(parts) == {"J1", "R1", "D1", "R2"}
+    assert parts["J1"]["x"] < parts["R2"]["x"] < r1["x"]
+    assert r1["y"] <= parts["R2"]["y"] <= parts["J1"]["y"]
+
+    def pin(ref, num):
+        part = parts[ref]
+        pad = next(p for p in part["pads"] if p["num"] == num)
+        angle = math.radians(part["rotation"])
+        x = part["x"] + pad["x"] * math.cos(angle) - pad["y"] * math.sin(angle)
+        y = part["y"] + pad["x"] * math.sin(angle) + pad["y"] * math.cos(angle)
+        return round(x, 5), round(y, 5)
+
+    unchanged = [line for line in moved["tracks"] if line["id"] != "T1"]
+    assert all(line in inserted["tracks"] for line in unchanged)
+    split = [line["points"] for line in inserted["tracks"] if line not in unchanged]
+    assert len(split) == 2
+    assert {frozenset((round(p["x"], 5), round(p["y"], 5)) for p in (line[0], line[-1])) for line in split} == {
+        frozenset((pin("J1", "1"), pin("R2", "1"))), frozenset((pin("R2", "2"), pin("R1", "1")))}
+    click("撤销")
+    assert board() == moved
+    loose = call("pcb_plan", text="在J1和R1之间只放一个电阻，不连线")["project"]["board"]
+    assert len(loose["parts"]) == 4 and loose["tracks"] == moved["tracks"]
+    click("撤销")
+    assert board() == original
+    print("relative placement, series insertion, unchanged preview and undo OK")
+
     if target:
         assert state()["hardware"] == target["id"]
         click("生成布局")
